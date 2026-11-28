@@ -46,6 +46,15 @@ class TestFeeService(unittest.TestCase):
         self.assertEqual(summary.status, "Partial")
 
 
+class TestAmounts(unittest.TestCase):
+    def test_amounts_accept_thousands_commas(self) -> None:
+        from src.common.utils import parse_positive_amount
+
+        self.assertEqual(parse_positive_amount("40,000"), 40000.0)
+        with self.assertRaises(ValueError):
+            parse_positive_amount("0")
+
+
 class TestDates(unittest.TestCase):
     def test_format_display_date(self) -> None:
         self.assertEqual(format_display_date("2026-11-28"), "28-11-2026")

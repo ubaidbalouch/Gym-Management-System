@@ -22,6 +22,10 @@ from src.features.attendance.attendance_report_view import AttendanceReportView
 from src.features.attendance.attendance_service import AttendanceService
 from src.features.attendance.checkin_view import CheckInView
 from src.features.auth.activity_log_view import ActivityLogView
+from src.features.classes.class_service import ClassService
+from src.features.classes.classes_view import ClassesView
+from src.features.trainers.trainer_service import TrainerService
+from src.features.trainers.trainers_view import TrainersView
 from src.features.auth.auth_service import AuthService, Session
 from src.features.auth.login_window import LoginWindow
 from src.features.auth.password_dialog import PasswordDialog
@@ -52,11 +56,13 @@ NAV_ITEMS: tuple[SidebarNavItem, ...] = (
     SidebarNavItem("checkin", "Check-in", "✓", "Operations", "Front desk: check members in and out"),
     SidebarNavItem("members", "Members", "◎", "Operations", "Register, edit, and inspect gym members"),
     SidebarNavItem("fees", "Member Fees", "▤", "Operations", "Assigned fees and status filter ledger"),
+    SidebarNavItem("classes", "Classes", "◫", "Operations", "Weekly timetable, rosters and enrollment"),
     SidebarNavItem("payments", "Payments (PKR)", "◈", "Operations", "Assign fees and record PKR payments"),
     SidebarNavItem("history", "Payment History", "◷", "Operations", "Every payment transaction received"),
     SidebarNavItem("search", "Search", "⌕", "Insights", "Find members and export statements"),
     SidebarNavItem("reports", "Reports", "▤", "Insights", "Revenue, balances, members and attendance by date range"),
     SidebarNavItem("attendance", "Attendance", "▥", "Insights", "Daily and monthly visits, inactive members"),
+    SidebarNavItem("trainers", "Trainers", "♙", "Admin", "Trainers, their clients and salary payouts"),
     SidebarNavItem("plans", "Plans", "▦", "Admin", "Membership plans, lengths and prices"),
     SidebarNavItem("users", "Users", "☺", "Admin", "Staff accounts, roles and passwords"),
     SidebarNavItem("activity", "Activity Log", "≡", "Admin", "Who did what, and when"),
@@ -69,7 +75,7 @@ ExitReason = Literal["quit", "logout"]
 class GymManagementApp:
     """Main window for one logged-in session. ``run()`` returns why the window closed."""
 
-    APP_VERSION = "v2.4.0"
+    APP_VERSION = "v2.5.0"
 
     def __init__(self, auth: AuthService, session: Session) -> None:
         self.auth = auth
@@ -99,6 +105,8 @@ class GymManagementApp:
         self.attendance = AttendanceService(self.db, self.memberships)
         self.receipts = ReceiptService(self.payment_repo)
         self.reports = ReportService(self.db)
+        self.trainers = TrainerService(self.db)
+        self.classes = ClassService(self.db, self.memberships)
 
         self.nav_items = tuple(item for item in NAV_ITEMS if session.can_open(item.key))
         self._route_meta = {item.key: item for item in self.nav_items}
@@ -197,6 +205,8 @@ class GymManagementApp:
                     memberships=self.memberships,
                     on_data_changed=self.refresh_all,
                     attendance=self.attendance,
+                    trainers=self.trainers,
+                    classes=self.classes,
                 ),
                 "refresh_members_list",
             ),
@@ -225,6 +235,10 @@ class GymManagementApp:
                 SearchView(area, self.search_repo, self.fee_repo, session), "search_members"
             ),
             "reports": lambda: self._with_refresh(ReportsView(area, self.reports, session), "run"),
+            "classes": lambda: self._with_refresh(
+                ClassesView(area, self.classes, self.trainers, self.attendance, session), "refresh"
+            ),
+            "trainers": lambda: self._with_refresh(TrainersView(area, self.trainers, session), "refresh"),
             "plans": lambda: self._with_refresh(PlansView(area, self.plan_repo, session), "refresh_plans"),
             "users": lambda: self._with_refresh(UsersView(area, self.auth, session), "refresh_users"),
             "activity": lambda: self._with_refresh(

@@ -27,6 +27,9 @@ from src.features.fees.fee_repository import FeeRepository
 from src.features.fees.fee_service import summarize_fees
 from src.features.members.member_model import Member
 from src.features.attendance.attendance_service import AttendanceService
+from src.features.classes.class_service import ClassService
+from src.features.trainers.assign_dialog import AssignTrainerDialog
+from src.features.trainers.trainer_service import TrainerService
 from src.features.memberships.membership_service import Membership, MembershipService
 from src.features.memberships.subscribe_dialog import SubscribeDialog
 from .member_form_dialog import MemberFormDialog
@@ -54,6 +57,8 @@ class MemberDetailsDialog(AppModalDialog):
         memberships: MembershipService,
         on_changed: Optional[Callable[[], None]] = None,
         attendance: Optional[AttendanceService] = None,
+        trainers: Optional[TrainerService] = None,
+        classes: Optional[ClassService] = None,
     ) -> None:
         super().__init__(parent, title=f"Member — {member.name} (#{member.member_id})", width=1000, height=700)
         self.member = member
@@ -63,6 +68,8 @@ class MemberDetailsDialog(AppModalDialog):
         self.memberships = memberships
         self.on_changed = on_changed
         self.attendance = attendance
+        self.trainers = trainers
+        self.classes = classes
         self._current: Optional[Membership] = None
         self._build_ui()
         self.reload()
@@ -92,7 +99,8 @@ class MemberDetailsDialog(AppModalDialog):
         self.section_switch = AppChipGroup(
             self.body,
             options=(("membership", "Membership"), ("fees", "Fees & Payments"))
-            + ((("visits", "Visits"),) if self.attendance else ()),
+            + ((("visits", "Visits"),) if self.attendance else ())
+            + ((("training", "Training & Classes"),) if self.trainers else ()),
             initial_key="membership",
             on_change=self.show_section,
             surface=False,
@@ -194,6 +202,32 @@ class MemberDetailsDialog(AppModalDialog):
                 height=6,
             )
             self.visits_table.pack(fill="both", expand=True)
+        self.pt_table: Optional[AppTable] = None
+        if self.trainers:
+            training_card = AppCard(stack, title="Personal Training & Classes")
+            training_card.grid(row=0, column=0, sticky="nsew")
+            self._sections["training"] = training_card
+            self.classes_label = ttk.Label(training_card.content, text="", style="Surface.TLabel", wraplength=900)
+            self.classes_label.pack(anchor="w", pady=(0, s.sm))
+            pt_actions = ttk.Frame(training_card.content, style="Surface.TFrame")
+            pt_actions.pack(side="bottom", fill="x", pady=(s.sm, 0))
+            if self.session.can(Permission.ASSIGN_TRAINERS):
+                AppButton(pt_actions, text="Assign Personal Trainer", variant="primary", pill=True,
+                          command=self._assign_trainer).pack(side="left", padx=(0, s.sm))
+                AppButton(pt_actions, text="End Selected", variant="outline", pill=True,
+                          command=self._end_assignment).pack(side="left")
+            self.pt_table = AppTable(
+                training_card.content,
+                columns=(
+                    TableColumn("id", "ID", width=50, anchor="center", stretch=False),
+                    TableColumn("trainer", "Trainer", width=160),
+                    TableColumn("period", "Period", width=210, anchor="center"),
+                    TableColumn("fee", "Monthly Fee", width=120, anchor="e"),
+                    TableColumn("status", "Status", width=100, anchor="center"),
+                ),
+                height=5,
+            )
+            self.pt_table.pack(fill="both", expand=True)
         self.show_section("membership")
 
     def show_section(self, key: str) -> None:
@@ -213,6 +247,44 @@ class MemberDetailsDialog(AppModalDialog):
         self._load_memberships()
         self._load_fees()
         self._load_visits()
+        self._load_training()
+
+    def _load_training(self) -> None:
+        if not self.trainers or self.pt_table is None:
+            return
+        today = self.memberships.clock()
+        assignments = self.trainers.member_assignments(self.member.member_id)
+        self.pt_table.set_rows([
+            (a.assignment_id, a.trainer_name, a.period_label, format_pkr(a.monthly_fee), a.display_status(today))
+            for a in assignments
+        ] or [("", "No personal training yet", "", "", "")])
+        if self.classes:
+            joined = self.classes.member_classes(self.member.member_id)
+            text = ", ".join(f"{c.name} ({c.day_name[:3]} {c.start_time})" for c in joined) or "none"
+            self.classes_label.configure(text=f"Classes: {text}")
+
+    def _assign_trainer(self) -> None:
+        AssignTrainerDialog(self, self.member, self.trainers, self.session, on_saved=lambda _a: self._changed())
+
+    def _end_assignment(self, confirm: bool = True) -> None:
+        self.session.require(Permission.ASSIGN_TRAINERS)
+        values = self.pt_table.get_selected_values() if self.pt_table else None
+        if not values or not values[0]:
+            show_error("Selection Required", "Select a personal-training row.", parent=self)
+            return
+        if confirm and not ask_confirm(
+            "End Personal Training", "End this personal training today? If nothing has been paid for it, "
+            "its fee is removed.", parent=self,
+        ):
+            return
+        try:
+            ended, removed = self.trainers.end_assignment(int(values[0]))
+        except ValueError as exc:
+            show_error("Cannot End", str(exc), parent=self)
+            return
+        self.session.audit("pt.end", "member", self.member.member_id,
+                           f"{ended.trainer_name}" + (" (unpaid fee removed)" if removed else ""))
+        self._changed()
 
     def _load_visits(self) -> None:
         if not self.attendance or self.visits_table is None:
@@ -252,6 +324,7 @@ class MemberDetailsDialog(AppModalDialog):
             ttk.Label(self.info_grid, text=value, style="Surface.TLabel", wraplength=200).grid(
                 row=r, column=c * 2 + 1, sticky="w", padx=(0, s.xl), pady=1
             )
+        self.profile_card.refit()
 
     def _load_memberships(self) -> None:
         today = self.memberships.clock()

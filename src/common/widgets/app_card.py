@@ -59,6 +59,15 @@ class AppCard(tk.Canvas):
             super().configure(width=req_w, height=req_h)
         self._redraw_border()
 
+    def refit(self) -> None:
+        """Re-measure the content after it was rebuilt, so the card requests its natural size again.
+
+        The content is sized to the card (see _on_canvas_resize), so Tk does not report
+        later growth of the content by itself; call this after adding/removing widgets.
+        """
+        self.inner.update_idletasks()
+        self._sync_from_inner()
+
     def _on_canvas_resize(self, event) -> None:
         # Always size the content to the card. If the window is shorter than the content,
         # the content's own pack layout shrinks its last-packed (usually expanding) child,

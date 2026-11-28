@@ -48,6 +48,9 @@ REPORTS: tuple[ReportDefinition, ...] = (
     ReportDefinition("new_members", "New Members"),
     ReportDefinition("expiring", "Memberships Ending in Range"),
     ReportDefinition("attendance", "Attendance by Day"),
+    ReportDefinition("trainer_payouts", "Trainer Payouts"),
+    ReportDefinition("profit_monthly", "Revenue vs Trainer Payouts by Month"),
+    ReportDefinition("trainer_clients", "Personal Training Clients (today)", uses_range=False),
 )
 
 
@@ -286,6 +289,70 @@ class ReportService:
             [(format_display_date(r["day"]), r["visits"], r["members"], r["overrides"] or 0) for r in rows],
             total=f"{total} check-in(s) on {len(rows)} day(s) · {rng.label}",
             numeric_columns=(1, 2, 3),
+        )
+
+    # ----- trainers -----------------------------------------------------------------------
+
+    def _report_trainer_payouts(self, rng: DateRange) -> ReportTable:
+        rows = self._rows(
+            """
+            SELECT p.paid_on, t.name, p.period, p.amount, p.paid_by_name, p.notes
+            FROM trainer_payouts p JOIN trainers t ON t.trainer_id = p.trainer_id
+            WHERE p.paid_on >= ? AND p.paid_on < ? ORDER BY p.paid_on DESC, p.payout_id DESC
+            """,
+            (rng.start.isoformat(), rng.end_exclusive),
+        )
+        total = sum(float(r["amount"]) for r in rows)
+        return ReportTable(
+            "trainer_payouts", "Trainer Payouts",
+            ("Paid On", "Trainer", "For Month", "Amount", "Paid By", "Notes"),
+            [(format_display_date(r["paid_on"]), r["name"], month_label(r["period"]), format_pkr(r["amount"]),
+              r["paid_by_name"], r["notes"]) for r in rows],
+            total=f"{len(rows)} payout(s) · Total {format_pkr(total)} · {rng.label}",
+            numeric_columns=(3,),
+        )
+
+    def _report_profit_monthly(self, rng: DateRange) -> ReportTable:
+        params = (rng.start.isoformat(), rng.end_exclusive)
+        revenue = {r["ym"]: float(r["total"]) for r in self._rows(
+            "SELECT substr(payment_date, 1, 7) AS ym, SUM(amount) AS total FROM payments "
+            "WHERE status = 'Valid' AND payment_date >= ? AND payment_date < ? GROUP BY ym", params)}
+        payouts = {r["ym"]: float(r["total"]) for r in self._rows(
+            "SELECT substr(paid_on, 1, 7) AS ym, SUM(amount) AS total FROM trainer_payouts "
+            "WHERE paid_on >= ? AND paid_on < ? GROUP BY ym", params)}
+        months = sorted(set(revenue) | set(payouts), reverse=True)
+        rows = [(month_label(m), format_pkr(revenue.get(m, 0)), format_pkr(payouts.get(m, 0)),
+                 format_pkr(revenue.get(m, 0) - payouts.get(m, 0))) for m in months]
+        net = sum(revenue.values()) - sum(payouts.values())
+        return ReportTable(
+            "profit_monthly", "Revenue vs Trainer Payouts",
+            ("Month", "Revenue", "Trainer Payouts", "Net"),
+            rows,
+            total=f"Revenue {format_pkr(sum(revenue.values()))} − payouts {format_pkr(sum(payouts.values()))} "
+            f"= {format_pkr(net)} · {rng.label}",
+            note="Only trainer salaries are recorded as expenses.",
+            numeric_columns=(1, 2, 3),
+        )
+
+    def _report_trainer_clients(self, rng: DateRange) -> ReportTable:
+        today = self.clock().isoformat()
+        rows = self._rows(
+            """
+            SELECT t.name AS trainer, m.member_id, m.name AS member, m.phone, a.start_date, a.end_date, a.monthly_fee
+            FROM trainer_assignments a JOIN trainers t ON t.trainer_id = a.trainer_id
+            JOIN members m ON m.member_id = a.member_id
+            WHERE a.status = 'Active' AND a.start_date <= ? AND a.end_date >= ?
+            ORDER BY t.name COLLATE NOCASE, m.name COLLATE NOCASE
+            """,
+            (today, today),
+        )
+        return ReportTable(
+            "trainer_clients", "Personal Training Clients",
+            ("Trainer", "ID", "Member", "Phone", "From", "Until", "Monthly Fee"),
+            [(r["trainer"], r["member_id"], r["member"], r["phone"], format_display_date(r["start_date"]),
+              format_display_date(r["end_date"]), format_pkr(r["monthly_fee"])) for r in rows],
+            total=f"{len(rows)} active PT client(s) · as of {format_display_date(today)}",
+            numeric_columns=(1, 6),
         )
 
     # ----- chart data -----------------------------------------------------------------------

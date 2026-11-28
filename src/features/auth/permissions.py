@@ -29,6 +29,10 @@ class Permission:
     VOID_PAYMENTS = "void_payments"  # void or refund a payment
     EDIT_FEES = "edit_fees"  # change a fee's amount or delete an unpaid fee
     VIEW_REPORTS = "view_reports"  # financial reports screen
+    MANAGE_TRAINERS = "manage_trainers"  # add/edit trainers, record salary payouts
+    ASSIGN_TRAINERS = "assign_trainers"  # sell / end personal training for a member
+    MANAGE_CLASSES = "manage_classes"  # create/edit the class timetable
+    ENROLL_CLASSES = "enroll_classes"  # view the timetable and enroll members
 
 
 _RECEPTIONIST_PERMISSIONS = frozenset(
@@ -42,6 +46,8 @@ _RECEPTIONIST_PERMISSIONS = frozenset(
         Permission.MANAGE_MEMBERSHIPS,
         Permission.CHECK_IN,
         Permission.VIEW_ATTENDANCE,
+        Permission.ASSIGN_TRAINERS,
+        Permission.ENROLL_CLASSES,
     }
 )
 
@@ -60,6 +66,8 @@ ROUTE_PERMISSIONS: dict[str, str] = {
     "checkin": Permission.CHECK_IN,
     "attendance": Permission.VIEW_ATTENDANCE,
     "reports": Permission.VIEW_REPORTS,
+    "classes": Permission.ENROLL_CLASSES,
+    "trainers": Permission.MANAGE_TRAINERS,
     "members": Permission.MANAGE_MEMBERS,
     "fees": Permission.VIEW_FEES,
     "payments": Permission.MANAGE_PAYMENTS,

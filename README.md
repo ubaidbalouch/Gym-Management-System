@@ -29,13 +29,16 @@ A desktop **Gym Management Software** built with **Python**, **Tkinter**, and **
   - A member already in the gym today gets **Check Out** instead of a second check-in. Today's list shows who is in the gym now.
 - **Attendance** report: check-ins today / last 7 days / this month, a daily table (last 30 days), monthly table (last 12 months), and **Inactive Members** — people with a running plan who have not visited in 14+ days (or never).
 - **Member details → Visits**: each member's visit history with times, duration and who recorded it.
+- **Trainers** (Admin): trainer records with specialization and monthly salary, active personal-training clients and classes per trainer, and **Record Salary Payment** (with "paid this month"). Deactivating a trainer removes them from their classes.
+- **Personal training** (Member details → Training & Classes): assign a trainer for 1–12 months at a monthly fee — a *Personal Training* fee for the whole period is added, due on the start date. **End** early; an unpaid PT fee is removed.
+- **Classes**: weekly timetable (Mon–Sun) showing time, name and places taken. Click a class to see its roster, **Enroll** a member by ID/phone/name (only members with a current plan; capacity enforced; no duplicates) or remove them. Admin adds/edits/deactivates classes; a trainer can't be booked into two overlapping classes on the same day.
 - **Member Fees**: all fees with due dates and filters (`All`, `Paid`, `Partial`, `Pending`, `Overdue`). A fee is **Overdue** when it is not fully paid and its due date has passed. Excel export (Admin).
 - **Payments (PKR)**: Assign fee categories (`Monthly Fee`, `Admission Fee`, `Personal Training`, `Supplement Fee`) and record partial or full payments via `Cash`, `Card`, `Bank Transfer`, `Jazz Cash`, or `Easy Paisa` with automatic status transitions (`Pending` → `Partial` → `Paid`). Payments larger than the remaining balance are rejected.
 - **Receipts**: every payment gets a receipt number (`RCP-2026-000014`). After recording a payment you can **Open** or **Print** the PDF receipt (saved in `receipts/`); receipts can be reprinted from Payment History. Voided/refunded payments print with a watermark.
 - **Payment History**: every payment with receipt number, member, fee, amount, method, status and who took it; filter by method and status (Valid / Voided / Refunded). Admin can **Void** (entered by mistake) or **Refund** (money returned) a payment with a reason — the amount goes back onto the member's balance and the record is kept.
 - **Fee corrections** (Admin, Member Fees): **Change Amount** (never below what was paid) and **Delete Unpaid Fee** (only fees without any payment records).
 - **Discounts**: enter an amount (`500`) or a percentage (`10%`) when starting or renewing a plan.
-- **Reports** (Admin): pick a report and a date range (or This Month / Last Month / Last 30 Days / This Year) — revenue by day, month, payment method and fee type/plan; all payments; voids & refunds; outstanding balances; new members; memberships ending; attendance by day. Every report exports to **Excel** and **PDF**.
+- **Reports** (Admin): pick a report and a date range (or This Month / Last Month / Last 30 Days / This Year) — revenue by day, month, payment method and fee type/plan; all payments; voids & refunds; outstanding balances; new members; memberships ending; attendance by day; trainer payouts; revenue vs payouts by month; current PT clients. Every report exports to **Excel** and **PDF**.
 - **Dashboard charts & reminders**: revenue by month and member growth (last 12 months), and **Copy Reminder** / **Send on WhatsApp** for anyone in the Needs Attention list.
 - **Search & Reports**: Search members by Member ID, name, or phone, inspect comprehensive fee summaries, and export individual member reports to `.xlsx`.
 - **Help & Guide**: Built-in 2×2 quick-reference card guide.
@@ -62,6 +65,8 @@ Gym-Management-System/
 │   ├── test_attendance_ui.py
 │   ├── test_receipts_reports.py
 │   ├── test_receipts_reports_ui.py
+│   ├── test_trainers_classes.py
+│   ├── test_trainers_classes_ui.py
 │   ├── test_migrations.py
 │   ├── test_services_and_utils.py
 │   ├── test_theme_and_widgets.py
@@ -100,6 +105,8 @@ Gym-Management-System/
         │                               # member_form_dialog.py, member_details_dialog.py
         ├── attendance/                 # attendance_service.py (check-in rules, visits, reports), checkin_view.py,
         │                               # attendance_report_view.py
+        ├── trainers/                   # trainer_service.py (trainers, PT, payouts), trainers_view.py, assign_dialog.py
+        ├── classes/                    # class_service.py (timetable, clashes, enrollment), classes_view.py
         ├── reports/                    # report_service.py (date-range reports, chart data), reports_view.py, reminders.py
         ├── plans/                      # plan_repository.py (Plan, validation, repository), plans_view.py
         ├── memberships/                # membership_service.py (subscribe/renew/freeze/cancel/expiry/status), subscribe_dialog.py

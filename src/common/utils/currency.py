@@ -18,8 +18,8 @@ def format_pkr_compact(amount: float | int | None) -> str:
 
 
 def parse_positive_amount(raw: str, field_name: str = "Amount") -> float:
-    """Parse a positive float from user input, raising ValueError with context."""
-    cleaned = raw.strip()
+    """Parse a positive amount from user input (thousands commas allowed), raising ValueError with context."""
+    cleaned = raw.strip().replace(",", "")
     if not cleaned:
         raise ValueError(f"Please enter {field_name}!")
     try:

@@ -381,6 +381,83 @@ def _migration_6_receipts_and_voids(conn: sqlite3.Connection) -> None:
         )
 
 
+def _migration_7_trainers_and_classes(conn: sqlite3.Connection) -> None:
+    """Trainers, personal-training assignments, weekly classes, enrollments and salary payouts."""
+    conn.execute(
+        """
+        CREATE TABLE trainers (
+            trainer_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+            phone TEXT NOT NULL DEFAULT '',
+            specialization TEXT NOT NULL DEFAULT '',
+            monthly_salary REAL NOT NULL DEFAULT 0 CHECK (monthly_salary >= 0),
+            join_date TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+            notes TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE trainer_assignments (
+            assignment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id INTEGER NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+            trainer_id INTEGER NOT NULL REFERENCES trainers(trainer_id) ON DELETE RESTRICT,
+            start_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            monthly_fee REAL NOT NULL CHECK (monthly_fee >= 0),
+            status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Ended')),
+            fee_id INTEGER REFERENCES member_fees(fee_id) ON DELETE SET NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            CHECK (end_date >= start_date)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX idx_assignments_member ON trainer_assignments(member_id)")
+    conn.execute("CREATE INDEX idx_assignments_trainer ON trainer_assignments(trainer_id)")
+    conn.execute(
+        """
+        CREATE TABLE classes (
+            class_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+            trainer_id INTEGER REFERENCES trainers(trainer_id) ON DELETE SET NULL,
+            weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+            start_time TEXT NOT NULL,
+            end_time TEXT NOT NULL,
+            capacity INTEGER NOT NULL CHECK (capacity > 0),
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+            notes TEXT NOT NULL DEFAULT '',
+            CHECK (end_time > start_time)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE class_enrollments (
+            enrollment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            class_id INTEGER NOT NULL REFERENCES classes(class_id) ON DELETE CASCADE,
+            member_id INTEGER NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+            enrolled_at TEXT NOT NULL,
+            UNIQUE (class_id, member_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE trainer_payouts (
+            payout_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            trainer_id INTEGER NOT NULL REFERENCES trainers(trainer_id) ON DELETE RESTRICT,
+            period TEXT NOT NULL,
+            amount REAL NOT NULL CHECK (amount > 0),
+            paid_on TEXT NOT NULL,
+            paid_by_name TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
+    conn.execute("CREATE INDEX idx_payouts_paid_on ON trainer_payouts(paid_on)")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migration_1_legacy_baseline,
     _migration_2_constraints,
@@ -388,6 +465,7 @@ MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migration_4_profiles_plans_memberships,
     _migration_5_attendance,
     _migration_6_receipts_and_voids,
+    _migration_7_trainers_and_classes,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

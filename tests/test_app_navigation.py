@@ -101,7 +101,7 @@ class TestReceptionistShell(AppTestCase):
     def test_receptionist_routes_are_restricted(self) -> None:
         keys = [i.key for i in self.app.nav_items]
         self.assertEqual(
-            keys, ["checkin", "members", "fees", "payments", "history", "search", "attendance", "help"]
+            keys, ["checkin", "members", "fees", "classes", "payments", "history", "search", "attendance", "help"]
         )
         self.assertEqual(self.app.home_route, "checkin")  # the desk opens on Check-in
         for hidden in ("dashboard", "users", "activity"):

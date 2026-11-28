@@ -39,6 +39,19 @@ ACTION_LABELS = {
     "payment.refund": "Refunded payment",
     "fee.update": "Changed fee amount",
     "fee.delete": "Deleted unpaid fee",
+    "trainer.create": "Added trainer",
+    "trainer.update": "Edited trainer",
+    "trainer.activate": "Activated trainer",
+    "trainer.deactivate": "Deactivated trainer",
+    "trainer.payout": "Paid trainer",
+    "pt.assign": "Assigned personal trainer",
+    "pt.end": "Ended personal training",
+    "class.create": "Added class",
+    "class.update": "Edited class",
+    "class.activate": "Activated class",
+    "class.deactivate": "Deactivated class",
+    "class.enroll": "Enrolled in class",
+    "class.unenroll": "Removed from class",
 }
 
 
