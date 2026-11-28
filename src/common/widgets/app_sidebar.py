@@ -33,7 +33,7 @@ class _SidebarItemButton(tk.Canvas):
         c = AppTheme.colors
         super().__init__(
             parent,
-            height=36,
+            height=34,
             bg=c.sidebar_bg,
             bd=0,
             highlightthickness=0,
@@ -170,37 +170,10 @@ class AppSidebar(tk.Frame):
 
         tk.Frame(self, bg=c.sidebar_border, height=1).pack(fill="x")
 
-        # Grouped Pill Navigation List
-        nav_body = tk.Frame(self, bg=c.sidebar_bg, padx=s.md, pady=s.md)
-        nav_body.pack(fill="both", expand=True)
-
-        current_group: Optional[str] = None
-        for item in self._items:
-            if item.group != current_group:
-                top_pad = 0 if current_group is None else s.md
-                tk.Label(
-                    nav_body,
-                    text=item.group.upper(),
-                    bg=c.sidebar_bg,
-                    fg=c.text_muted,
-                    font=AppTheme.typography.sidebar_section,
-                    anchor="w",
-                ).pack(fill="x", padx=s.sm, pady=(top_pad, s.xs))
-                current_group = item.group
-
-            btn = _SidebarItemButton(
-                nav_body,
-                item=item,
-                selected=(item.key == self._selected_key),
-                on_click=self.select,
-            )
-            btn.pack(fill="x", pady=2)
-            self._buttons[item.key] = btn
-
-        # Footer Status
-        tk.Frame(self, bg=c.sidebar_border, height=1).pack(fill="x")
+        # Footer first, pinned to the bottom, so it never gets pushed out by a long nav list.
         footer = tk.Frame(self, bg=c.sidebar_bg, padx=s.lg, pady=s.md)
         footer.pack(fill="x", side="bottom")
+        tk.Frame(self, bg=c.sidebar_border, height=1).pack(fill="x", side="bottom")
 
         status_row = tk.Frame(footer, bg=c.sidebar_bg)
         status_row.pack(fill="x")
@@ -220,6 +193,67 @@ class AppSidebar(tk.Frame):
             anchor="w",
         ).pack(anchor="w", pady=(2, 0))
 
+        # Grouped pill navigation inside a viewport that scrolls (mouse wheel) when the
+        # window is too short to show every route.
+        self._viewport = tk.Canvas(self, bg=c.sidebar_bg, bd=0, highlightthickness=0, width=1, height=1)
+        self._viewport.pack(fill="both", expand=True)
+        nav_body = tk.Frame(self._viewport, bg=c.sidebar_bg, padx=s.md, pady=s.md)
+        nav_window = self._viewport.create_window(0, 0, anchor="nw", window=nav_body)
+        nav_body.bind(
+            "<Configure>",
+            lambda _e: self._viewport.configure(scrollregion=(0, 0, 0, nav_body.winfo_reqheight())),
+        )
+        self._viewport.bind(
+            "<Configure>", lambda e: self._viewport.itemconfigure(nav_window, width=e.width)
+        )
+        self.bind("<Enter>", lambda _e: self.bind_all("<MouseWheel>", self._on_mousewheel), add="+")
+        self.bind("<Leave>", lambda _e: self.unbind_all("<MouseWheel>"), add="+")
+
+        current_group: Optional[str] = None
+        for item in self._items:
+            if item.group != current_group:
+                top_pad = 0 if current_group is None else s.sm
+                tk.Label(
+                    nav_body,
+                    text=item.group.upper(),
+                    bg=c.sidebar_bg,
+                    fg=c.text_muted,
+                    font=AppTheme.typography.sidebar_section,
+                    anchor="w",
+                ).pack(fill="x", padx=s.sm, pady=(top_pad, s.xs))
+                current_group = item.group
+
+            btn = _SidebarItemButton(
+                nav_body,
+                item=item,
+                selected=(item.key == self._selected_key),
+                on_click=self.select,
+            )
+            btn.pack(fill="x", pady=1)
+            self._buttons[item.key] = btn
+
+    def nav_overflows(self) -> bool:
+        """True when the routes do not all fit and the list must be scrolled."""
+        region = self._viewport.cget("scrollregion").split()
+        return bool(region) and float(region[3]) > self._viewport.winfo_height()
+
+    def _on_mousewheel(self, event) -> None:
+        if self.nav_overflows():
+            self._viewport.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+    def scroll_to(self, key: str) -> None:
+        """Scroll so a route's button is visible."""
+        btn = self._buttons.get(key)
+        if not btn or not self.nav_overflows():
+            return
+        self.update_idletasks()
+        total = float(self._viewport.cget("scrollregion").split()[3])
+        view_h = self._viewport.winfo_height()
+        top = btn.winfo_y()
+        first, last = self._viewport.yview()
+        if top < first * total or top + btn.winfo_height() > last * total:
+            self._viewport.yview_moveto(max(0.0, (top - view_h / 2) / total))
+
     def select(self, key: str, notify: bool = True) -> None:
         """Select a navigation route and notify parent shell."""
         if key not in self._buttons:
@@ -227,6 +261,7 @@ class AppSidebar(tk.Frame):
         self._selected_key = key
         for btn_key, btn in self._buttons.items():
             btn.set_selected(btn_key == key)
+        self.scroll_to(key)
         if notify and self._on_select:
             self._on_select(key)
 

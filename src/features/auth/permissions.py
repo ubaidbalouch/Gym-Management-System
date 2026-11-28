@@ -23,6 +23,9 @@ class Permission:
     MANAGE_MEMBERSHIPS = "manage_memberships"  # add/renew/freeze plans for a member
     CANCEL_MEMBERSHIPS = "cancel_memberships"
     MANAGE_PLANS = "manage_plans"  # create/edit the plan catalogue
+    CHECK_IN = "check_in"
+    OVERRIDE_CHECK_IN = "override_check_in"  # let in a member without a running plan
+    VIEW_ATTENDANCE = "view_attendance"
 
 
 _RECEPTIONIST_PERMISSIONS = frozenset(
@@ -34,6 +37,8 @@ _RECEPTIONIST_PERMISSIONS = frozenset(
         Permission.SEARCH_MEMBERS,
         Permission.VIEW_HELP,
         Permission.MANAGE_MEMBERSHIPS,
+        Permission.CHECK_IN,
+        Permission.VIEW_ATTENDANCE,
     }
 )
 
@@ -49,6 +54,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 # Permission required to open each sidebar route.
 ROUTE_PERMISSIONS: dict[str, str] = {
     "dashboard": Permission.VIEW_DASHBOARD,
+    "checkin": Permission.CHECK_IN,
+    "attendance": Permission.VIEW_ATTENDANCE,
     "members": Permission.MANAGE_MEMBERS,
     "fees": Permission.VIEW_FEES,
     "payments": Permission.MANAGE_PAYMENTS,

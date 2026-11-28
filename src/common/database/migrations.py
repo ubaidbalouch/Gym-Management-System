@@ -322,11 +322,32 @@ def _migration_4_profiles_plans_memberships(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX idx_memberships_status_end ON memberships(status, end_date)")
 
 
+def _migration_5_attendance(conn: sqlite3.Connection) -> None:
+    """Member visits: check-in/out times, who recorded them, and any Admin override."""
+    conn.execute(
+        """
+        CREATE TABLE attendance (
+            attendance_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id INTEGER NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+            check_in_at TEXT NOT NULL,
+            check_out_at TEXT,
+            recorded_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+            recorded_by_name TEXT NOT NULL DEFAULT '',
+            override_reason TEXT NOT NULL DEFAULT '',
+            CHECK (check_out_at IS NULL OR check_out_at >= check_in_at)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX idx_attendance_check_in ON attendance(check_in_at)")
+    conn.execute("CREATE INDEX idx_attendance_member ON attendance(member_id, check_in_at)")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migration_1_legacy_baseline,
     _migration_2_constraints,
     _migration_3_users_and_audit_log,
     _migration_4_profiles_plans_memberships,
+    _migration_5_attendance,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

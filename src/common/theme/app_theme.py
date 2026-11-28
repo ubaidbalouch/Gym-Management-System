@@ -260,6 +260,30 @@ class AppTheme:
             font=t.caption,
         )
         style.configure(
+            "Success.TLabel",
+            background=c.surface,
+            foreground=c.success_text,
+            font=t.body_bold,
+        )
+        style.configure(
+            "Warning.TLabel",
+            background=c.surface,
+            foreground=c.warning_text,
+            font=t.body,
+        )
+        style.configure(
+            "Danger.TLabel",
+            background=c.surface,
+            foreground=c.danger_text,
+            font=t.body_bold,
+        )
+        style.configure(
+            "PanelTitle.TLabel",
+            background=c.surface,
+            foreground=c.text_primary,
+            font=t.h1,
+        )
+        style.configure(
             "PageError.TLabel",
             background=c.background,
             foreground=c.danger_text,

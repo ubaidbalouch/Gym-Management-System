@@ -23,6 +23,12 @@ A desktop **Gym Management Software** built with **Python**, **Tkinter**, and **
   - **Freeze** pauses the running plan; **Unfreeze** extends it — and any queued renewal — by the days frozen.
   - **Cancel** removes the plan's fee if nothing was paid; paid fees are kept.
   - Plans past their end date are marked *Expired* automatically when the app opens and when lists refresh.
+- **Check-in** (front desk; the Receptionist's home screen): type a member ID, phone (any format), name or CNIC and press Enter. The panel shows plan, days left and balance due.
+  - Members without a running plan (no plan, expired, frozen, cancelled, not started) are **blocked**; an Admin can **Override** with a reason, which is stored on the visit and in the Activity Log.
+  - Overdue fees and plans ending within 7 days are **warnings** only.
+  - A member already in the gym today gets **Check Out** instead of a second check-in. Today's list shows who is in the gym now.
+- **Attendance** report: check-ins today / last 7 days / this month, a daily table (last 30 days), monthly table (last 12 months), and **Inactive Members** — people with a running plan who have not visited in 14+ days (or never).
+- **Member details → Visits**: each member's visit history with times, duration and who recorded it.
 - **Member Fees**: all fees with due dates and filters (`All`, `Paid`, `Partial`, `Pending`, `Overdue`). A fee is **Overdue** when it is not fully paid and its due date has passed. Excel export (Admin).
 - **Payments (PKR)**: Assign fee categories (`Monthly Fee`, `Admission Fee`, `Personal Training`, `Supplement Fee`) and record partial or full payments via `Cash`, `Card`, `Bank Transfer`, `Jazz Cash`, or `Easy Paisa` with automatic status transitions (`Pending` → `Partial` → `Paid`). Payments larger than the remaining balance are rejected.
 - **Payment History**: Every individual payment transaction (date, member, fee, amount, method), newest first, with a payment-method filter and running total.
@@ -47,6 +53,8 @@ Gym-Management-System/
 │   ├── test_auth_ui.py
 │   ├── test_memberships.py
 │   ├── test_membership_ui.py
+│   ├── test_attendance.py
+│   ├── test_attendance_ui.py
 │   ├── test_migrations.py
 │   ├── test_services_and_utils.py
 │   ├── test_theme_and_widgets.py
@@ -82,6 +90,8 @@ Gym-Management-System/
         ├── dashboard/                  # dashboard_repository.py, dashboard_view.py
         ├── members/                    # member_model.py, member_validation.py, member_repository.py, member_management_view.py,
         │                               # member_form_dialog.py, member_details_dialog.py
+        ├── attendance/                 # attendance_service.py (check-in rules, visits, reports), checkin_view.py,
+        │                               # attendance_report_view.py
         ├── plans/                      # plan_repository.py (Plan, validation, repository), plans_view.py
         ├── memberships/                # membership_service.py (subscribe/renew/freeze/cancel/expiry/status), subscribe_dialog.py
         ├── fees/                       # fee_model.py, fee_repository.py, fee_service.py (status rules), member_fees_view.py

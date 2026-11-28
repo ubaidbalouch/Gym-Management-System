@@ -6,8 +6,10 @@ from .app_chip import AppChip, AppChipGroup, StatusChip
 from .app_date_picker import AppDateField, AppDatePickerDialog
 from .app_dialogs import (
     AppModalDialog,
+    TextPromptDialog,
     ask_confirm,
     ask_save_excel,
+    ask_text,
     run_excel_export,
     show_error,
     show_info,
@@ -34,7 +36,9 @@ __all__ = [
     "StatCard",
     "StatusChip",
     "TableColumn",
+    "TextPromptDialog",
     "ask_confirm",
+    "ask_text",
     "ask_save_excel",
     "run_excel_export",
     "show_error",

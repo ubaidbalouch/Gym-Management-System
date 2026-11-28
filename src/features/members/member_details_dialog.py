@@ -26,6 +26,7 @@ from src.features.auth.permissions import Permission
 from src.features.fees.fee_repository import FeeRepository
 from src.features.fees.fee_service import summarize_fees
 from src.features.members.member_model import Member
+from src.features.attendance.attendance_service import AttendanceService
 from src.features.memberships.membership_service import Membership, MembershipService
 from src.features.memberships.subscribe_dialog import SubscribeDialog
 from .member_form_dialog import MemberFormDialog
@@ -52,6 +53,7 @@ class MemberDetailsDialog(AppModalDialog):
         member_repo: MemberRepository,
         memberships: MembershipService,
         on_changed: Optional[Callable[[], None]] = None,
+        attendance: Optional[AttendanceService] = None,
     ) -> None:
         super().__init__(parent, title=f"Member — {member.name} (#{member.member_id})", width=1000, height=700)
         self.member = member
@@ -60,6 +62,7 @@ class MemberDetailsDialog(AppModalDialog):
         self.member_repo = member_repo
         self.memberships = memberships
         self.on_changed = on_changed
+        self.attendance = attendance
         self._current: Optional[Membership] = None
         self._build_ui()
         self.reload()
@@ -88,7 +91,8 @@ class MemberDetailsDialog(AppModalDialog):
         # Membership and Fees share the remaining space; a switch shows one at a time.
         self.section_switch = AppChipGroup(
             self.body,
-            options=(("membership", "Membership"), ("fees", "Fees & Payments")),
+            options=(("membership", "Membership"), ("fees", "Fees & Payments"))
+            + ((("visits", "Visits"),) if self.attendance else ()),
             initial_key="membership",
             on_change=self.show_section,
             surface=False,
@@ -170,6 +174,26 @@ class MemberDetailsDialog(AppModalDialog):
             horizontal_scroll=True,
         )
         self.fees_table.pack(fill="both", expand=True)
+        self.visits_table: Optional[AppTable] = None
+        if self.attendance:
+            visits_card = AppCard(stack, title="Visits")
+            visits_card.grid(row=0, column=0, sticky="nsew")
+            self._sections["visits"] = visits_card
+            self.visits_summary = ttk.Label(visits_card.content, text="", style="Surface.TLabel")
+            self.visits_summary.pack(anchor="w", pady=(0, s.sm))
+            self.visits_table = AppTable(
+                visits_card.content,
+                columns=(
+                    TableColumn("date", "Date", width=100, anchor="center"),
+                    TableColumn("in", "In", width=70, anchor="center"),
+                    TableColumn("out", "Out", width=70, anchor="center"),
+                    TableColumn("duration", "Time", width=80, anchor="center"),
+                    TableColumn("by", "Recorded By", width=110),
+                    TableColumn("override", "Override Reason", width=260),
+                ),
+                height=6,
+            )
+            self.visits_table.pack(fill="both", expand=True)
         self.show_section("membership")
 
     def show_section(self, key: str) -> None:
@@ -188,6 +212,19 @@ class MemberDetailsDialog(AppModalDialog):
         self._load_profile()
         self._load_memberships()
         self._load_fees()
+        self._load_visits()
+
+    def _load_visits(self) -> None:
+        if not self.attendance or self.visits_table is None:
+            return
+        visits = self.attendance.member_history(self.member.member_id)
+        last = format_display_date(visits[0].check_in_at) if visits else "never"
+        self.visits_summary.configure(text=f"{len(visits)} visit(s) recorded · last visit: {last}")
+        self.visits_table.set_rows([
+            (format_display_date(v.check_in_at), v.time_in, v.time_out or "—", v.duration_label or "—",
+             v.recorded_by_name, v.override_reason)
+            for v in visits
+        ])
 
     def _load_profile(self) -> None:
         s = AppTheme.spacing

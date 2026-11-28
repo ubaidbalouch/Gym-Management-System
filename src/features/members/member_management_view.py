@@ -18,6 +18,7 @@ from src.common.widgets import (
     show_warning,
     status_row_tag,
 )
+from src.features.attendance.attendance_service import AttendanceService
 from src.features.auth.auth_service import Session
 from src.features.auth.permissions import Permission
 from src.features.fees.fee_repository import FeeRepository
@@ -48,12 +49,14 @@ class MemberManagementView(ttk.Frame):
         session: Session,
         memberships: MembershipService,
         on_data_changed: Optional[Callable[[], None]] = None,
+        attendance: Optional[AttendanceService] = None,
     ) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.member_repo = member_repo
         self.fee_repo = fee_repo
         self.session = session
         self.memberships = memberships
+        self.attendance = attendance
         self.on_data_changed = on_data_changed
         self._build_ui()
         self.refresh_members_list()
@@ -189,7 +192,8 @@ class MemberManagementView(ttk.Frame):
         if not member:
             return None
         return MemberDetailsDialog(self, member, self.fee_repo, self.session, self.member_repo,
-                                   self.memberships, on_changed=self._notify_changed)
+                                   self.memberships, on_changed=self._notify_changed,
+                                   attendance=self.attendance)
 
     def delete_selected(self) -> None:
         """Delete the selected member with all their memberships, fees and payments."""

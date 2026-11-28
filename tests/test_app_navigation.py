@@ -100,8 +100,10 @@ class TestReceptionistShell(AppTestCase):
 
     def test_receptionist_routes_are_restricted(self) -> None:
         keys = [i.key for i in self.app.nav_items]
-        self.assertEqual(keys, ["members", "fees", "payments", "history", "search", "help"])
-        self.assertEqual(self.app.home_route, "members")
+        self.assertEqual(
+            keys, ["checkin", "members", "fees", "payments", "history", "search", "attendance", "help"]
+        )
+        self.assertEqual(self.app.home_route, "checkin")  # the desk opens on Check-in
         for hidden in ("dashboard", "users", "activity"):
             self.assertIsNone(self.app.view(hidden))
             self.app.select_route(hidden)  # ignored, not an error

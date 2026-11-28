@@ -18,6 +18,9 @@ from src.common.widgets import (
     show_error,
     show_info,
 )
+from src.features.attendance.attendance_report_view import AttendanceReportView
+from src.features.attendance.attendance_service import AttendanceService
+from src.features.attendance.checkin_view import CheckInView
 from src.features.auth.activity_log_view import ActivityLogView
 from src.features.auth.auth_service import AuthService, Session
 from src.features.auth.login_window import LoginWindow
@@ -43,11 +46,13 @@ logger = logging.getLogger(__name__)
 
 NAV_ITEMS: tuple[SidebarNavItem, ...] = (
     SidebarNavItem("dashboard", "Dashboard", "▣", "Overview", "Financial metrics and status overview"),
+    SidebarNavItem("checkin", "Check-in", "✓", "Operations", "Front desk: check members in and out"),
     SidebarNavItem("members", "Members", "◎", "Operations", "Register, edit, and inspect gym members"),
     SidebarNavItem("fees", "Member Fees", "▤", "Operations", "Assigned fees and status filter ledger"),
     SidebarNavItem("payments", "Payments (PKR)", "◈", "Operations", "Assign fees and record PKR payments"),
     SidebarNavItem("history", "Payment History", "◷", "Operations", "Every payment transaction received"),
     SidebarNavItem("search", "Search & Reports", "⌕", "Insights", "Find members and export statements"),
+    SidebarNavItem("attendance", "Attendance", "▥", "Insights", "Daily and monthly visits, inactive members"),
     SidebarNavItem("plans", "Plans", "▦", "Admin", "Membership plans, lengths and prices"),
     SidebarNavItem("users", "Users", "☺", "Admin", "Staff accounts, roles and passwords"),
     SidebarNavItem("activity", "Activity Log", "≡", "Admin", "Who did what, and when"),
@@ -60,7 +65,7 @@ ExitReason = Literal["quit", "logout"]
 class GymManagementApp:
     """Main window for one logged-in session. ``run()`` returns why the window closed."""
 
-    APP_VERSION = "v2.2.0"
+    APP_VERSION = "v2.3.0"
 
     def __init__(self, auth: AuthService, session: Session) -> None:
         self.auth = auth
@@ -87,6 +92,7 @@ class GymManagementApp:
         self.plan_repo = PlanRepository(self.db)
         self.memberships = MembershipService(self.db, self.plan_repo)
         self.memberships.expire_due()
+        self.attendance = AttendanceService(self.db, self.memberships)
 
         self.nav_items = tuple(item for item in NAV_ITEMS if session.can_open(item.key))
         self._route_meta = {item.key: item for item in self.nav_items}
@@ -183,9 +189,12 @@ class GymManagementApp:
                     session=session,
                     memberships=self.memberships,
                     on_data_changed=self.refresh_all,
+                    attendance=self.attendance,
                 ),
                 "refresh_members_list",
             ),
+            "checkin": lambda: self._with_refresh(CheckInView(area, self.attendance, session), "refresh"),
+            "attendance": lambda: self._with_refresh(AttendanceReportView(area, self.attendance), "refresh"),
             "fees": lambda: self._with_refresh(
                 MemberFeesView(area, self.fee_repo, session), "refresh_fees_list"
             ),

@@ -34,6 +34,7 @@ ACTION_LABELS = {
     "plan.update": "Edited plan",
     "plan.activate": "Activated plan",
     "plan.deactivate": "Deactivated plan",
+    "attendance.override": "Check-in override",
 }
 
 
