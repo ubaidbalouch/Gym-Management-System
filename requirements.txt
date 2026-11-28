@@ -1,5 +1,6 @@
-# Gym Management Software - dependencies
+# GymOS - optional dependencies
 # Install with: python -m pip install -r requirements.txt
-# (Optional - app runs without these; needed only for Excel export)
-pandas>=2.0
-openpyxl>=3.0
+# The app runs without them; each one enables a feature:
+openpyxl>=3.1     # Excel (.xlsx) exports
+reportlab>=4.0    # PDF receipts and PDF reports
+matplotlib>=3.8   # Dashboard charts

@@ -6,7 +6,7 @@ from tkinter import ttk
 from typing import Callable, Optional
 
 from src.common.theme import AppTheme
-from src.common.utils import format_display_date, format_pkr, parse_optional_amount
+from src.common.utils import format_display_date, format_pkr, parse_discount
 from src.common.widgets import AppButton, AppDateField, AppDropdown, AppModalDialog, AppTextField
 from src.features.auth.auth_service import Session
 from src.features.auth.permissions import Permission
@@ -56,7 +56,7 @@ class SubscribeDialog(AppModalDialog):
         self.start_field = AppDateField(form, label="Start Date (DD-MM-YYYY)", width=10, surface=False)
         self.start_field.set(self.next_start.strftime("%d-%m-%Y"))
         self.start_field.grid(row=1, column=0, sticky="ew", padx=(0, s.md))
-        self.discount_field = AppTextField(form, label="Discount (PKR)", placeholder="0", width=8, surface=False)
+        self.discount_field = AppTextField(form, label="Discount (PKR or %)", placeholder="e.g. 500 or 10%", width=8, surface=False)
         self.discount_field.grid(row=1, column=1, sticky="ew")
         form.columnconfigure(0, weight=1, uniform="sub")
         form.columnconfigure(1, weight=1, uniform="sub")
@@ -86,7 +86,8 @@ class SubscribeDialog(AppModalDialog):
         return self._plans.get(self.plan_dropdown.get())
 
     def _discount(self) -> float:
-        return parse_optional_amount(self.discount_field.get(), "Discount")
+        plan = self._plan()
+        return parse_discount(self.discount_field.get(), plan.price if plan else 0.0)
 
     def _update_summary(self) -> None:
         plan = self._plan()

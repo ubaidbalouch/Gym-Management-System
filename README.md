@@ -31,7 +31,12 @@ A desktop **Gym Management Software** built with **Python**, **Tkinter**, and **
 - **Member details → Visits**: each member's visit history with times, duration and who recorded it.
 - **Member Fees**: all fees with due dates and filters (`All`, `Paid`, `Partial`, `Pending`, `Overdue`). A fee is **Overdue** when it is not fully paid and its due date has passed. Excel export (Admin).
 - **Payments (PKR)**: Assign fee categories (`Monthly Fee`, `Admission Fee`, `Personal Training`, `Supplement Fee`) and record partial or full payments via `Cash`, `Card`, `Bank Transfer`, `Jazz Cash`, or `Easy Paisa` with automatic status transitions (`Pending` → `Partial` → `Paid`). Payments larger than the remaining balance are rejected.
-- **Payment History**: Every individual payment transaction (date, member, fee, amount, method), newest first, with a payment-method filter and running total.
+- **Receipts**: every payment gets a receipt number (`RCP-2026-000014`). After recording a payment you can **Open** or **Print** the PDF receipt (saved in `receipts/`); receipts can be reprinted from Payment History. Voided/refunded payments print with a watermark.
+- **Payment History**: every payment with receipt number, member, fee, amount, method, status and who took it; filter by method and status (Valid / Voided / Refunded). Admin can **Void** (entered by mistake) or **Refund** (money returned) a payment with a reason — the amount goes back onto the member's balance and the record is kept.
+- **Fee corrections** (Admin, Member Fees): **Change Amount** (never below what was paid) and **Delete Unpaid Fee** (only fees without any payment records).
+- **Discounts**: enter an amount (`500`) or a percentage (`10%`) when starting or renewing a plan.
+- **Reports** (Admin): pick a report and a date range (or This Month / Last Month / Last 30 Days / This Year) — revenue by day, month, payment method and fee type/plan; all payments; voids & refunds; outstanding balances; new members; memberships ending; attendance by day. Every report exports to **Excel** and **PDF**.
+- **Dashboard charts & reminders**: revenue by month and member growth (last 12 months), and **Copy Reminder** / **Send on WhatsApp** for anyone in the Needs Attention list.
 - **Search & Reports**: Search members by Member ID, name, or phone, inspect comprehensive fee summaries, and export individual member reports to `.xlsx`.
 - **Help & Guide**: Built-in 2×2 quick-reference card guide.
 
@@ -43,7 +48,7 @@ A desktop **Gym Management Software** built with **Python**, **Tkinter**, and **
 Gym-Management-System/
 ├── app.py                              # Thin executable entry point
 ├── Gym Management System.spec          # PyInstaller build specification
-├── requirements.txt                    # Optional Excel export dependencies (pandas, openpyxl)
+├── requirements.txt                    # Optional: openpyxl (Excel), reportlab (PDF), matplotlib (charts)
 ├── gym.db                              # Local SQLite database (created on first run, not in git)
 ├── logs/app.log                        # Rotating application log (created on first run, not in git)
 ├── logo.ico                            # Application icon
@@ -55,6 +60,8 @@ Gym-Management-System/
 │   ├── test_membership_ui.py
 │   ├── test_attendance.py
 │   ├── test_attendance_ui.py
+│   ├── test_receipts_reports.py
+│   ├── test_receipts_reports_ui.py
 │   ├── test_migrations.py
 │   ├── test_services_and_utils.py
 │   ├── test_theme_and_widgets.py
@@ -81,7 +88,8 @@ Gym-Management-System/
     │   └── utils/
     │       ├── currency.py             # format_pkr(), parse_positive_amount()
     │       ├── dates.py                # parse_ddmmyyyy_to_iso(), format_display_date()
-    │       ├── excel_exporter.py       # Safe pandas/openpyxl Excel export helper
+    │       ├── excel_exporter.py       # openpyxl Excel export (rows or SQL query)
+    │       ├── pdf_export.py           # reportlab receipts and table reports
     │       └── logger.py               # setup_logging() → logs/app.log
     └── features/                       # Feature-first vertical slices
         ├── auth/                       # permissions.py, passwords.py, auth_service.py (login, Session, account rules),
@@ -92,6 +100,7 @@ Gym-Management-System/
         │                               # member_form_dialog.py, member_details_dialog.py
         ├── attendance/                 # attendance_service.py (check-in rules, visits, reports), checkin_view.py,
         │                               # attendance_report_view.py
+        ├── reports/                    # report_service.py (date-range reports, chart data), reports_view.py, reminders.py
         ├── plans/                      # plan_repository.py (Plan, validation, repository), plans_view.py
         ├── memberships/                # membership_service.py (subscribe/renew/freeze/cancel/expiry/status), subscribe_dialog.py
         ├── fees/                       # fee_model.py, fee_repository.py, fee_service.py (status rules), member_fees_view.py
@@ -106,7 +115,7 @@ Gym-Management-System/
 
 ### Prerequisites
 - **Python 3.12+** (standard library `tkinter` and `sqlite3` included)
-- Optional for Excel (`.xlsx`) exports:
+- Optional packages (Excel export, PDF receipts/reports, dashboard charts):
   ```powershell
   python -m pip install -r requirements.txt
   ```

@@ -35,6 +35,10 @@ ACTION_LABELS = {
     "plan.activate": "Activated plan",
     "plan.deactivate": "Deactivated plan",
     "attendance.override": "Check-in override",
+    "payment.void": "Voided payment",
+    "payment.refund": "Refunded payment",
+    "fee.update": "Changed fee amount",
+    "fee.delete": "Deleted unpaid fee",
 }
 
 
@@ -102,6 +106,7 @@ class ActivityLogView(ttk.Frame):
         self.log_table.set_rows(
             rows,
             tag_fn=lambda r, i: "pending" if r[2] in ("Failed sign-in", "Deleted member", "Cleared all data",
-                                                 "Cancelled membership")
+                                                 "Cancelled membership",
+                                                 "Voided payment", "Refunded payment", "Deleted unpaid fee")
             else ("even" if i % 2 == 0 else "odd"),
         )

@@ -43,3 +43,17 @@ def parse_optional_amount(raw: str, field_name: str = "Amount") -> float:
     if value < 0:
         raise ValueError(f"{field_name} cannot be negative.")
     return round(value, 2)
+
+
+def parse_discount(raw: str, base_amount: float) -> float:
+    """Parse a discount as an amount ('500') or a percentage of ``base_amount`` ('10%')."""
+    text = raw.strip().replace(",", "")
+    if text.endswith("%"):
+        try:
+            percent = float(text[:-1].strip())
+        except ValueError as exc:
+            raise ValueError("Discount must be a number or a percentage, e.g. 500 or 10%.") from exc
+        if not 0 <= percent <= 100:
+            raise ValueError("Discount percentage must be between 0% and 100%.")
+        return round(base_amount * percent / 100, 2)
+    return parse_optional_amount(text, "Discount")

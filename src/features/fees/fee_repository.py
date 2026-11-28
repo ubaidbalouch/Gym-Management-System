@@ -7,6 +7,7 @@ from typing import Optional
 from src.common.database import DatabaseConnection
 from src.common.utils import export_query_to_excel
 from .fee_model import FeeType, MemberFee
+from .fee_service import compute_payment_status
 
 # Most recent payment method used against a fee (alias ``mf`` = member_fees).
 LAST_PAYMENT_METHOD_SQL = """(
@@ -133,6 +134,41 @@ class FeeRepository:
         with self.db.session() as conn:
             rows = conn.execute(query, (member_id,)).fetchall()
         return [MemberFee.from_row(row) for row in rows]
+
+    def get_by_id(self, fee_id: int) -> Optional[MemberFee]:
+        with self.db.session() as conn:
+            row = conn.execute(f"{_BASE_FEE_SELECT} WHERE mf.fee_id = ?", (fee_id,)).fetchone()
+        return MemberFee.from_row(row) if row else None
+
+    def update_total(self, fee_id: int, new_total: float) -> MemberFee:
+        """Correct a fee's amount. It can never go below what has already been paid."""
+        fee = self.get_by_id(fee_id)
+        if not fee:
+            raise ValueError(f"Fee ID {fee_id} does not exist.")
+        new_total = round(float(new_total), 2)
+        if new_total <= 0:
+            raise ValueError("Amount must be greater than 0.")
+        if new_total + 0.005 < fee.paid_amount:
+            raise ValueError(f"Amount cannot be less than what is already paid ({fee.paid_amount:,.2f}).")
+        with self.db.session() as conn:
+            conn.execute(
+                "UPDATE member_fees SET total_amount = ?, payment_status = ? WHERE fee_id = ?",
+                (new_total, compute_payment_status(new_total, fee.paid_amount), fee_id),
+            )
+        updated = self.get_by_id(fee_id)
+        assert updated is not None
+        return updated
+
+    def delete_unpaid(self, fee_id: int) -> MemberFee:
+        """Remove a fee that was assigned by mistake. Fees with any payment records are kept."""
+        fee = self.get_by_id(fee_id)
+        if not fee:
+            raise ValueError(f"Fee ID {fee_id} does not exist.")
+        with self.db.session() as conn:
+            if conn.execute("SELECT 1 FROM payments WHERE fee_id = ?", (fee_id,)).fetchone():
+                raise ValueError("This fee has payment records (receipts). Edit its amount instead.")
+            conn.execute("DELETE FROM member_fees WHERE fee_id = ?", (fee_id,))
+        return fee
 
     def export_member_fees_excel(self, member_id: int, filename: str) -> tuple[bool, str]:
         """Export a single member's fees to Excel."""

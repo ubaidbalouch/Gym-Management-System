@@ -23,6 +23,8 @@ from src.features.auth.auth_service import Session
 from src.features.fees.fee_repository import FeeRepository
 from src.features.members.member_repository import MemberRepository
 from .payment_repository import PaymentRepository
+from .receipt_actions import PaymentRecordedDialog
+from .receipt_service import ReceiptService
 
 
 class FeeSelectorDialog(AppModalDialog):
@@ -106,12 +108,15 @@ class PaymentManagementView(ttk.Frame):
         payment_repo: PaymentRepository,
         session: Session,
         on_data_changed: Optional[Callable[[], None]] = None,
+        receipts: Optional[ReceiptService] = None,
     ) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.member_repo = member_repo
         self.fee_repo = fee_repo
         self.payment_repo = payment_repo
         self.session = session
+        self.receipts = receipts or ReceiptService(payment_repo)
+        self.last_payment = None
         self.on_data_changed = on_data_changed
         self._build_ui()
         self.populate_dropdowns()
@@ -326,12 +331,13 @@ class PaymentManagementView(ttk.Frame):
             return
 
         try:
-            new_status = self.payment_repo.record_payment(
+            payment, new_status = self.payment_repo.record(
                 fee_id=fee_id,
                 amount=amount,
                 payment_method=self.payment_method_dropdown.get() or "Cash",
                 notes=self.payment_notes_field.get(),
                 payment_date=self.payment_date_field.get_iso(),
+                recorded_by=self.session.user.username,
             )
         except ValueError as exc:
             self.payment_fee_id_field.set_error(str(exc))
@@ -344,15 +350,12 @@ class PaymentManagementView(ttk.Frame):
             "payment.record",
             "fee",
             fee_id,
-            f"{format_pkr(amount)} via {self.payment_method_dropdown.get() or 'Cash'} → {new_status}",
+            f"{payment.receipt_no}: {format_pkr(amount)} via {payment.payment_method} → {new_status}",
         )
+        self.last_payment = payment
         self.payment_fee_id_field.clear()
         self.payment_amount_field.clear()
         self.payment_date_field.clear()
         self.payment_notes_field.clear()
         self._notify_changed()
-        show_info(
-            "Success",
-            f"Payment of {format_pkr(amount)} recorded!\nFee ID: {fee_id}\nNew Status: {new_status}",
-            parent=self,
-        )
+        PaymentRecordedDialog(self, payment, new_status, self.receipts)

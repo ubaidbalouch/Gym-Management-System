@@ -6,7 +6,7 @@ from tkinter import ttk
 from typing import Callable, Optional
 
 from src.common.theme import AppTheme
-from src.common.utils import format_display_date, format_pkr, iso_to_ddmmyyyy, parse_optional_amount
+from src.common.utils import format_display_date, format_pkr, iso_to_ddmmyyyy, parse_discount
 from src.common.widgets import (
     AppButton,
     AppDateField,
@@ -131,7 +131,7 @@ class MemberFormDialog(AppModalDialog):
         )
         self.start_field = AppDateField(row, label="Start Date", width=10, surface=False)
         self.start_field.set(self.memberships.clock().strftime("%d-%m-%Y"))
-        self.discount_field = AppTextField(row, label="Discount (PKR)", placeholder="0", width=8, surface=False)
+        self.discount_field = AppTextField(row, label="Discount (PKR or %)", placeholder="e.g. 500 or 10%", width=8, surface=False)
         self.discount_field.entry.bind("<KeyRelease>", lambda _e: self._update_summary(), add="+")
         self.start_field.entry.bind("<KeyRelease>", lambda _e: self._update_summary(), add="+")
         for col, widget in enumerate((self.plan_dropdown, self.start_field, self.discount_field)):
@@ -160,7 +160,7 @@ class MemberFormDialog(AppModalDialog):
                 self.summary_var.set("The member will be saved without a plan. You can add one later.")
             return
         try:
-            discount = parse_optional_amount(self.discount_field.get(), "Discount")
+            discount = parse_discount(self.discount_field.get(), plan.price)
         except ValueError:
             discount = 0.0
         start_iso = self.start_field.get_iso()
@@ -245,7 +245,7 @@ class MemberFormDialog(AppModalDialog):
             if not start_iso:
                 raise ValueError("Plan start date must be DD-MM-YYYY.")
             start = date.fromisoformat(start_iso)
-            discount = parse_optional_amount(self.discount_field.get(), "Discount")
+            discount = parse_discount(self.discount_field.get(), plan.price)
         member_id, result = self.memberships.create_member_with_plan(
             profile, plan.plan_id if plan else None, start=start, discount=discount
         )

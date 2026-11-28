@@ -342,12 +342,52 @@ def _migration_5_attendance(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX idx_attendance_member ON attendance(member_id, check_in_at)")
 
 
+PAYMENT_STATUSES = ("Valid", "Voided", "Refunded")
+
+
+def receipt_number(payment_id: int, payment_date: str) -> str:
+    """Receipt numbers are derived from the payment ID, e.g. RCP-2026-000014."""
+    return f"RCP-{str(payment_date)[:4]}-{payment_id:06d}"
+
+
+def _migration_6_receipts_and_voids(conn: sqlite3.Connection) -> None:
+    """Receipt numbers, who took each payment, and void/refund tracking."""
+    for column in (
+        "receipt_no TEXT",
+        "status TEXT NOT NULL DEFAULT 'Valid'",
+        "recorded_by_name TEXT NOT NULL DEFAULT ''",
+        "voided_at TEXT",
+        "voided_by_name TEXT NOT NULL DEFAULT ''",
+        "void_reason TEXT NOT NULL DEFAULT ''",
+    ):
+        conn.execute(f"ALTER TABLE payments ADD COLUMN {column}")
+    for row in conn.execute("SELECT payment_id, payment_date FROM payments").fetchall():
+        conn.execute(
+            "UPDATE payments SET receipt_no = ? WHERE payment_id = ?",
+            (receipt_number(row[0], row[1]), row[0]),
+        )
+    conn.execute("CREATE UNIQUE INDEX idx_payments_receipt ON payments(receipt_no)")
+    conn.execute("CREATE INDEX idx_payments_date ON payments(payment_date)")
+    # ALTER TABLE cannot add a CHECK constraint, so guard the status values with triggers.
+    statuses = ", ".join(f"'{s}'" for s in PAYMENT_STATUSES)
+    for event in ("INSERT", "UPDATE OF status"):
+        name = "insert" if event == "INSERT" else "update"
+        conn.execute(
+            f"""
+            CREATE TRIGGER trg_payments_status_{name} BEFORE {event} ON payments
+            WHEN NEW.status NOT IN ({statuses})
+            BEGIN SELECT RAISE(ABORT, 'invalid payment status'); END
+            """
+        )
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migration_1_legacy_baseline,
     _migration_2_constraints,
     _migration_3_users_and_audit_log,
     _migration_4_profiles_plans_memberships,
     _migration_5_attendance,
+    _migration_6_receipts_and_voids,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

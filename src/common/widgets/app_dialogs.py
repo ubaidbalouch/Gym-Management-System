@@ -75,6 +75,15 @@ def ask_save_excel(initial_filename: str = "", parent: Optional[tk.Misc] = None)
     )
 
 
+def ask_save_pdf(initial_filename: str = "", parent: Optional[tk.Misc] = None) -> str:
+    return filedialog.asksaveasfilename(
+        parent=parent,
+        defaultextension=".pdf",
+        filetypes=[("PDF files", "*.pdf"), ("All files", "*.*")],
+        initialfile=initial_filename,
+    )
+
+
 def run_excel_export(
     export_fn: Callable[[str], tuple[bool, str]],
     initial_filename: str = "",

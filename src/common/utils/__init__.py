@@ -1,6 +1,12 @@
 """Shared formatting, date, and export utilities."""
 
-from .currency import format_pkr, format_pkr_compact, parse_optional_amount, parse_positive_amount
+from .currency import (
+    format_pkr,
+    format_pkr_compact,
+    parse_discount,
+    parse_optional_amount,
+    parse_positive_amount,
+)
 from .dates import (
     add_months,
     format_display_date,
@@ -20,6 +26,7 @@ __all__ = [
     "format_pkr",
     "format_pkr_compact",
     "parse_ddmmyyyy_to_iso",
+    "parse_discount",
     "parse_optional_amount",
     "parse_positive_amount",
     "today_ddmmyyyy",

@@ -1,22 +1,32 @@
 """Dashboard: membership and money KPIs, plus a 'Needs attention' list."""
 
 from collections import Counter
+import tkinter as tk
 from tkinter import ttk
+from typing import Optional
+import webbrowser
 
 from src.common.theme import AppTheme
+from src.common.gym_profile import current_profile
 from src.common.utils import format_pkr_compact as format_pkr
 from src.common.widgets import (
     AppButton,
     AppCard,
+    AppChart,
+    AppChipGroup,
     AppTable,
     StatCard,
     TableColumn,
     run_excel_export,
+    show_error,
+    show_warning,
     status_row_tag,
 )
 from src.features.auth.auth_service import Session
 from src.features.auth.permissions import Permission
-from src.features.memberships.membership_service import EXPIRING_SOON_DAYS, MembershipService
+from src.features.memberships.membership_service import AttentionItem, EXPIRING_SOON_DAYS, MembershipService
+from src.features.reports.reminders import reminder_text, whatsapp_url
+from src.features.reports.report_service import ReportService, month_label
 from .dashboard_repository import DashboardRepository
 
 
@@ -24,27 +34,25 @@ class DashboardView(ttk.Frame):
     """Gym KPIs and the members who need follow-up today."""
 
     def __init__(
-        self, parent, repository: DashboardRepository, session: Session, memberships: MembershipService
+        self,
+        parent,
+        repository: DashboardRepository,
+        session: Session,
+        memberships: MembershipService,
+        reports: Optional[ReportService] = None,
     ) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.repository = repository
         self.session = session
         self.memberships = memberships
+        self.reports = reports or ReportService(repository.db)
+        self._attention: list[AttentionItem] = []
         self._build_ui()
         self.refresh_stats()
 
     def _build_ui(self) -> None:
         s = AppTheme.spacing
         c = AppTheme.colors
-
-        toolbar = ttk.Frame(self)
-        toolbar.pack(fill="x", pady=(0, s.md))
-        ttk.Label(toolbar, text="Overview", style="Title.TLabel").pack(side="left")
-        if self.session.can(Permission.EXPORT_REPORTS):
-            AppButton(toolbar, text="Export Payment Report", variant="primary", pill=True,
-                      command=self.export_payments).pack(side="right")
-        AppButton(toolbar, text="Refresh", variant="outline", pill=True,
-                  command=self.refresh_stats).pack(side="right", padx=(0, s.sm))
 
         grid = ttk.Frame(self)
         grid.pack(fill="x", pady=(0, s.md))
@@ -70,12 +78,40 @@ class DashboardView(ttk.Frame):
         for col in range(4):
             grid.columnconfigure(col, weight=1, uniform="kpi")
 
+        switch_row = ttk.Frame(self)
+        switch_row.pack(fill="x", pady=(0, s.sm))
+        if self.session.can(Permission.EXPORT_REPORTS):
+            AppButton(switch_row, text="Export Payment Report", variant="outline", pill=True,
+                      command=self.export_payments).pack(side="right")
+        AppButton(switch_row, text="Refresh", variant="outline", pill=True,
+                  command=self.refresh_stats).pack(side="right", padx=(0, s.sm))
+        self.section_switch = AppChipGroup(
+            switch_row,
+            options=(("attention", "Needs Attention"), ("revenue", "Revenue"), ("members", "Members")),
+            initial_key="attention",
+            on_change=self.show_section,
+            surface=False,
+        )
+        self.section_switch.pack(side="left")
+        stack = ttk.Frame(self)
+        stack.pack(fill="both", expand=True)
+        stack.rowconfigure(0, weight=1)
+        stack.columnconfigure(0, weight=1)
+
         attention_card = AppCard(
-            self,
+            stack,
             title="Needs Attention",
             subtitle=f"Overdue fees, plans ending within {EXPIRING_SOON_DAYS} days, and plans that ended in the last 30 days",
         )
-        attention_card.pack(fill="both", expand=True)
+        attention_card.grid(row=0, column=0, sticky="nsew")
+        reminder_bar = ttk.Frame(attention_card.content, style="Surface.TFrame")
+        reminder_bar.pack(side="bottom", fill="x", pady=(s.sm, 0))
+        AppButton(reminder_bar, text="Copy Reminder", variant="outline", pill=True,
+                  command=self.copy_reminder).pack(side="left", padx=(0, s.sm))
+        AppButton(reminder_bar, text="Send on WhatsApp", variant="primary", pill=True,
+                  command=self.open_whatsapp).pack(side="left")
+        self.reminder_status = ttk.Label(reminder_bar, text="", style="Success.TLabel")
+        self.reminder_status.pack(side="left", padx=(s.md, 0))
         self.attention_table = AppTable(
             attention_card.content,
             columns=(
@@ -88,6 +124,25 @@ class DashboardView(ttk.Frame):
             height=8,
         )
         self.attention_table.pack(fill="both", expand=True)
+
+        revenue_card = AppCard(stack, title="Revenue by Month (last 12 months)",
+                               subtitle="Valid payments received (voids and refunds excluded)")
+        revenue_card.grid(row=0, column=0, sticky="nsew")
+        self.revenue_chart = AppChart(revenue_card.content, kind="bar")
+        self.revenue_chart.pack(fill="both", expand=True)
+        members_card = AppCard(stack, title="Total Members (last 12 months)",
+                               subtitle="Registered members at the end of each month")
+        members_card.grid(row=0, column=0, sticky="nsew")
+        self.members_chart = AppChart(members_card.content, kind="line")
+        self.members_chart.pack(fill="both", expand=True)
+        self._sections = {"attention": attention_card, "revenue": revenue_card, "members": members_card}
+        self.show_section("attention")
+
+    def show_section(self, key: str) -> None:
+        # AppCard is a Canvas, where tkraise() raises canvas items; use the widget-level raise.
+        tk.Misc.tkraise(self._sections[key])
+        if self.section_switch.get_selected() != key:
+            self.section_switch.select(key, notify=False)
 
     def refresh_stats(self) -> None:
         """Reload dashboard metrics and the attention list."""
@@ -107,11 +162,54 @@ class DashboardView(ttk.Frame):
         self.total_pending_card.set_value(format_pkr(stats.total_pending))
 
         tags = {"Overdue": "Overdue", "Expiring": "Expiring", "Expired": "Expired"}
-        rows = [(i.category, i.member_name, i.member_id, i.phone, i.detail)
-                for i in self.memberships.attention_items()]
+        self._attention = self.memberships.attention_items()
+        rows = [(i.category, i.member_name, i.member_id, i.phone, i.detail) for i in self._attention]
         if not rows:
             rows = [("—", "Nothing needs attention right now", "", "", "")]
         self.attention_table.set_rows(rows, tag_fn=lambda r, i: status_row_tag(tags.get(str(r[0]), ""), i))
+        self.reminder_status.configure(text="")
+
+        revenue = self.reports.monthly_revenue(12)
+        self.revenue_chart.set_data(
+            [month_label(p.month)[:3] for p in revenue], [p.value for p in revenue],
+            value_format=lambda v: f"{v / 1000:,.0f}k" if v >= 1000 else f"{v:,.0f}",
+        )
+        growth = self.reports.member_growth(12)
+        self.members_chart.set_data([month_label(p.month)[:3] for p in growth], [p.value for p in growth],
+                                    value_format=lambda v: f"{v:,.0f}")
+
+    # ----- reminders -------------------------------------------------------------------
+
+    def selected_attention(self) -> Optional[AttentionItem]:
+        values = self.attention_table.get_selected_values()
+        if not values or not values[2]:
+            show_warning("Selection Required", "Select a member in the Needs Attention list.", parent=self)
+            return None
+        index = self.attention_table.tree.index(self.attention_table.tree.selection()[0])
+        return self._attention[index] if index < len(self._attention) else None
+
+    def copy_reminder(self) -> Optional[str]:
+        item = self.selected_attention()
+        if not item:
+            return None
+        text = reminder_text(item, current_profile())
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.reminder_status.configure(text=f"✓ Reminder for {item.member_name} copied — paste it into SMS or WhatsApp.")
+        return text
+
+    def open_whatsapp(self) -> Optional[str]:
+        item = self.selected_attention()
+        if not item:
+            return None
+        try:
+            url = whatsapp_url(item.phone, reminder_text(item, current_profile()))
+        except ValueError as exc:
+            show_error("WhatsApp", str(exc), parent=self)
+            return None
+        webbrowser.open(url)
+        self.reminder_status.configure(text=f"✓ Opened WhatsApp for {item.member_name}.")
+        return url
 
     def export_payments(self) -> None:
         """Prompt for destination and export payment report to Excel."""

@@ -26,6 +26,9 @@ class Permission:
     CHECK_IN = "check_in"
     OVERRIDE_CHECK_IN = "override_check_in"  # let in a member without a running plan
     VIEW_ATTENDANCE = "view_attendance"
+    VOID_PAYMENTS = "void_payments"  # void or refund a payment
+    EDIT_FEES = "edit_fees"  # change a fee's amount or delete an unpaid fee
+    VIEW_REPORTS = "view_reports"  # financial reports screen
 
 
 _RECEPTIONIST_PERMISSIONS = frozenset(
@@ -56,6 +59,7 @@ ROUTE_PERMISSIONS: dict[str, str] = {
     "dashboard": Permission.VIEW_DASHBOARD,
     "checkin": Permission.CHECK_IN,
     "attendance": Permission.VIEW_ATTENDANCE,
+    "reports": Permission.VIEW_REPORTS,
     "members": Permission.MANAGE_MEMBERS,
     "fees": Permission.VIEW_FEES,
     "payments": Permission.MANAGE_PAYMENTS,

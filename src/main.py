@@ -38,7 +38,10 @@ from src.features.payments.payment_history_view import PaymentHistoryView
 from src.features.payments.payment_management_view import PaymentManagementView
 from src.features.payments.payment_repository import PaymentRepository
 from src.features.plans.plan_repository import PlanRepository
+from src.features.payments.receipt_service import ReceiptService
 from src.features.plans.plans_view import PlansView
+from src.features.reports.report_service import ReportService
+from src.features.reports.reports_view import ReportsView
 from src.features.search.search_repository import SearchRepository
 from src.features.search.search_view import SearchView
 
@@ -51,7 +54,8 @@ NAV_ITEMS: tuple[SidebarNavItem, ...] = (
     SidebarNavItem("fees", "Member Fees", "▤", "Operations", "Assigned fees and status filter ledger"),
     SidebarNavItem("payments", "Payments (PKR)", "◈", "Operations", "Assign fees and record PKR payments"),
     SidebarNavItem("history", "Payment History", "◷", "Operations", "Every payment transaction received"),
-    SidebarNavItem("search", "Search & Reports", "⌕", "Insights", "Find members and export statements"),
+    SidebarNavItem("search", "Search", "⌕", "Insights", "Find members and export statements"),
+    SidebarNavItem("reports", "Reports", "▤", "Insights", "Revenue, balances, members and attendance by date range"),
     SidebarNavItem("attendance", "Attendance", "▥", "Insights", "Daily and monthly visits, inactive members"),
     SidebarNavItem("plans", "Plans", "▦", "Admin", "Membership plans, lengths and prices"),
     SidebarNavItem("users", "Users", "☺", "Admin", "Staff accounts, roles and passwords"),
@@ -65,7 +69,7 @@ ExitReason = Literal["quit", "logout"]
 class GymManagementApp:
     """Main window for one logged-in session. ``run()`` returns why the window closed."""
 
-    APP_VERSION = "v2.3.0"
+    APP_VERSION = "v2.4.0"
 
     def __init__(self, auth: AuthService, session: Session) -> None:
         self.auth = auth
@@ -93,6 +97,8 @@ class GymManagementApp:
         self.memberships = MembershipService(self.db, self.plan_repo)
         self.memberships.expire_due()
         self.attendance = AttendanceService(self.db, self.memberships)
+        self.receipts = ReceiptService(self.payment_repo)
+        self.reports = ReportService(self.db)
 
         self.nav_items = tuple(item for item in NAV_ITEMS if session.can_open(item.key))
         self._route_meta = {item.key: item for item in self.nav_items}
@@ -179,7 +185,8 @@ class GymManagementApp:
         area, session = self.content_area, self.session
         factories: dict[str, Callable[[], tuple[ttk.Frame, Optional[Callable[[], None]]]]] = {
             "dashboard": lambda: self._with_refresh(
-                DashboardView(area, self.dashboard_repo, session, self.memberships), "refresh_stats"
+                DashboardView(area, self.dashboard_repo, session, self.memberships, self.reports),
+                "refresh_stats",
             ),
             "members": lambda: self._with_refresh(
                 MemberManagementView(
@@ -206,15 +213,18 @@ class GymManagementApp:
                     payment_repo=self.payment_repo,
                     session=session,
                     on_data_changed=self.refresh_all,
+                    receipts=self.receipts,
                 ),
                 "populate_dropdowns",
             ),
             "history": lambda: self._with_refresh(
-                PaymentHistoryView(area, self.payment_repo), "refresh_history"
+                PaymentHistoryView(area, self.payment_repo, session, self.receipts, self.refresh_all),
+                "refresh_history",
             ),
             "search": lambda: self._with_refresh(
                 SearchView(area, self.search_repo, self.fee_repo, session), "search_members"
             ),
+            "reports": lambda: self._with_refresh(ReportsView(area, self.reports, session), "run"),
             "plans": lambda: self._with_refresh(PlansView(area, self.plan_repo, session), "refresh_plans"),
             "users": lambda: self._with_refresh(UsersView(area, self.auth, session), "refresh_users"),
             "activity": lambda: self._with_refresh(
