@@ -12,12 +12,11 @@ from src.common.widgets import (
     AppTable,
     StatusChip,
     TableColumn,
-    ask_save_excel,
-    show_error,
-    show_info,
+    run_excel_export,
     status_row_tag,
 )
 from src.features.fees.fee_repository import FeeRepository
+from src.features.fees.fee_service import summarize_fees
 from src.features.members.member_model import Member
 
 
@@ -97,10 +96,7 @@ class MemberDetailsDialog(AppModalDialog):
             self.fees_table.set_rows([("—", "No fees assigned", "", "", "", "", "", "")])
             return
 
-        total = sum(f.total_amount for f in fees)
-        paid = sum(f.paid_amount for f in fees)
-        overall = "Paid" if (total - paid) <= 0 else ("Partial" if paid > 0 else "Pending")
-        self.overall_chip.set_status(overall)
+        self.overall_chip.set_status(summarize_fees(fees).status)
 
         rows = [
             (
@@ -118,14 +114,9 @@ class MemberDetailsDialog(AppModalDialog):
         self.fees_table.set_rows(rows, tag_fn=lambda r, i: status_row_tag(str(r[5]), i))
 
     def _export_excel(self) -> None:
-        filename = ask_save_excel(
-            initial_filename=f"member_{self.member.member_id}_details.xlsx",
+        member_id = self.member.member_id
+        run_excel_export(
+            lambda filename: self.fee_repo.export_member_fees_excel(member_id, filename),
+            initial_filename=f"member_{member_id}_details.xlsx",
             parent=self,
         )
-        if not filename:
-            return
-        ok, msg = self.fee_repo.export_member_fees_excel(self.member.member_id, filename)
-        if ok:
-            show_info("Export Complete", msg, parent=self)
-        else:
-            show_error("Export Failed", msg, parent=self)

@@ -146,12 +146,17 @@ class AppTable(tk.Canvas):
             self.tree.insert("", "end", values=tuple(row), tags=(tag,))
 
     def get_selected_values(self) -> Optional[tuple]:
-        """Return the selected row's values tuple, or None if nothing is selected."""
+        """Return the selected row's values as strings, or None if nothing is selected.
+
+        Uses ``Treeview.set`` rather than ``item()["values"]``: the latter converts
+        number-like text to int, which strips leading zeros from phone numbers.
+        """
         selection = self.tree.selection()
         if not selection:
             return None
-        values = self.tree.item(selection[0]).get("values")
-        return tuple(values) if values else None
+        cells = self.tree.set(selection[0])
+        values = tuple(str(cells.get(col.key, "")) for col in self._columns)
+        return values if any(values) else None
 
 
 def status_row_tag(status: str, row_index: int) -> str:

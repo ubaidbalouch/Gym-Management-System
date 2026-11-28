@@ -2,9 +2,12 @@
 
 import ctypes
 from dataclasses import dataclass
+import logging
 import sys
 import tkinter as tk
 from tkinter import ttk
+
+logger = logging.getLogger(__name__)
 
 
 def enable_high_dpi_awareness() -> None:
@@ -17,7 +20,7 @@ def enable_high_dpi_awareness() -> None:
         try:
             ctypes.windll.user32.SetProcessDPIAware()
         except Exception:
-            pass
+            logger.debug("High-DPI awareness unavailable", exc_info=True)
 
 
 def apply_dark_titlebar(window: tk.Misc) -> None:
@@ -36,7 +39,7 @@ def apply_dark_titlebar(window: tk.Misc) -> None:
             if res == 0:
                 break
     except Exception:
-        pass
+        logger.debug("Dark title bar unavailable", exc_info=True)
 
 
 @dataclass(frozen=True)

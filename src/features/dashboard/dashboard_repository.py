@@ -1,6 +1,7 @@
 """SQLite repository for dashboard KPIs and payment breakdown statistics."""
 
 from dataclasses import dataclass
+from typing import Optional
 
 from src.common.database import DatabaseConnection
 from src.features.fees.fee_repository import FeeRepository
@@ -21,9 +22,9 @@ class DashboardStats:
 class DashboardRepository:
     """Queries aggregated statistics and exports summary reports."""
 
-    def __init__(self, db: DatabaseConnection) -> None:
+    def __init__(self, db: DatabaseConnection, fee_repo: Optional[FeeRepository] = None) -> None:
         self.db = db
-        self.fee_repo = FeeRepository(db)
+        self.fee_repo = fee_repo or FeeRepository(db)
 
     def get_stats(self) -> DashboardStats:
         """Compute member count, pending fee count, PKR totals, and status counts."""

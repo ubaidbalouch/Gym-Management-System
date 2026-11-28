@@ -10,23 +10,17 @@ from src.common.widgets import (
     AppChipGroup,
     AppTable,
     TableColumn,
-    ask_save_excel,
-    show_error,
-    show_info,
+    run_excel_export,
     status_row_tag,
 )
 from .fee_repository import FeeRepository
+from .fee_service import FEE_FILTER_OPTIONS
 
 
 class MemberFeesView(ttk.Frame):
     """Displays all assigned member fees with status chip filtering and Excel export."""
 
-    FILTER_OPTIONS = (
-        ("All", "All"),
-        ("Paid", "Paid"),
-        ("Partial", "Partial"),
-        ("Pending", "Pending"),
-    )
+    FILTER_OPTIONS = FEE_FILTER_OPTIONS
 
     def __init__(self, parent, fee_repo: FeeRepository) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
@@ -107,11 +101,6 @@ class MemberFeesView(ttk.Frame):
 
     def export_fees(self) -> None:
         """Export all fees to an Excel workbook."""
-        filename = ask_save_excel(initial_filename="member_fees.xlsx", parent=self)
-        if not filename:
-            return
-        ok, msg = self.fee_repo.export_all_fees_excel(filename)
-        if ok:
-            show_info("Export Complete", msg, parent=self)
-        else:
-            show_error("Export Failed", msg, parent=self)
+        run_excel_export(
+            self.fee_repo.export_all_fees_excel, initial_filename="member_fees.xlsx", parent=self
+        )

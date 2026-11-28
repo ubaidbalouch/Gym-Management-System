@@ -183,7 +183,7 @@ class PaymentManagementView(ttk.Frame):
             label="Payment Method",
             options=PaymentRepository.PAYMENT_METHODS,
             initial_value="Cash",
-            readonly=False,
+            readonly=True,
         )
         self.payment_method_dropdown.pack(fill="x", pady=(0, s.md))
 

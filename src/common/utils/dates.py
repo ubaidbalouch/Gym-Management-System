@@ -26,7 +26,14 @@ def parse_ddmmyyyy_to_iso(date_text: str) -> Optional[str]:
 
 
 def format_display_date(iso_text: Optional[str]) -> str:
-    """Safely extract YYYY-MM-DD date prefix for table display."""
+    """Format a stored ISO date (YYYY-MM-DD[...]) as DD-MM-YYYY, matching the input forms.
+
+    Values that are not valid ISO dates are returned unchanged.
+    """
     if not iso_text:
         return ""
-    return str(iso_text)[:10]
+    text = str(iso_text)
+    try:
+        return date.fromisoformat(text[:10]).strftime("%d-%m-%Y")
+    except ValueError:
+        return text

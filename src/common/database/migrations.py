@@ -1,8 +1,20 @@
-"""Idempotent SQLite schema creation and default fee-type seeding."""
+"""Versioned SQLite schema migrations and default fee-type seeding.
 
+The schema version is stored in SQLite's built-in ``PRAGMA user_version``.
+Each entry in ``MIGRATIONS`` upgrades the database by exactly one version and
+runs inside its own transaction, so a failed step leaves the database untouched.
+Before upgrading an existing file database, a backup copy is written next to it.
+"""
+
+import logging
+import os
+import shutil
 import sqlite3
+from typing import Callable
 
 from .db_connection import DatabaseConnection
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_FEE_TYPES = (
     "Monthly Fee",
@@ -11,63 +23,286 @@ DEFAULT_FEE_TYPES = (
     "Supplement Fee",
 )
 
+FEE_STATUSES = ("Pending", "Partial", "Paid")
+
+
+def _migration_1_legacy_baseline(conn: sqlite3.Connection) -> None:
+    """Create the original (pre-constraint) tables so legacy and new DBs share a baseline."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS members (
+            member_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT,
+            phone TEXT,
+            registration_date TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS fee_types (
+            fee_type_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fee_name TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS member_fees (
+            fee_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id INTEGER,
+            fee_type_id INTEGER,
+            total_amount REAL,
+            paid_amount REAL DEFAULT 0,
+            payment_status TEXT,
+            created_date TEXT,
+            notes TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS payments (
+            payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fee_id INTEGER,
+            amount REAL,
+            payment_method TEXT,
+            notes TEXT,
+            payment_date TEXT
+        )
+        """
+    )
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(member_fees)")}
+    if "last_payment_date" not in columns:
+        conn.execute("ALTER TABLE member_fees ADD COLUMN last_payment_date TEXT")
+
+
+def _migration_2_constraints(conn: sqlite3.Connection) -> None:
+    """Rebuild every table with foreign keys, NOT NULL and CHECK constraints.
+
+    Orphaned rows (fees without a member/fee type, payments without a fee) cannot
+    satisfy the new foreign keys and are dropped; their count is logged.
+    """
+    status_list = ", ".join(f"'{s}'" for s in FEE_STATUSES)
+
+    conn.execute(
+        """
+        CREATE TABLE members_new (
+            member_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+            phone TEXT NOT NULL DEFAULT '',
+            registration_date TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE fee_types_new (
+            fee_type_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fee_name TEXT NOT NULL UNIQUE
+        )
+        """
+    )
+    conn.execute(
+        f"""
+        CREATE TABLE member_fees_new (
+            fee_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id INTEGER NOT NULL
+                REFERENCES members(member_id) ON DELETE CASCADE,
+            fee_type_id INTEGER NOT NULL
+                REFERENCES fee_types(fee_type_id) ON DELETE RESTRICT,
+            total_amount REAL NOT NULL CHECK (total_amount >= 0),
+            paid_amount REAL NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
+            payment_status TEXT NOT NULL DEFAULT 'Pending'
+                CHECK (payment_status IN ({status_list})),
+            created_date TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            last_payment_date TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE payments_new (
+            payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fee_id INTEGER NOT NULL
+                REFERENCES member_fees(fee_id) ON DELETE CASCADE,
+            amount REAL NOT NULL CHECK (amount > 0),
+            payment_method TEXT NOT NULL DEFAULT 'Cash',
+            notes TEXT NOT NULL DEFAULT '',
+            payment_date TEXT NOT NULL
+        )
+        """
+    )
+
+    conn.execute(
+        """
+        INSERT INTO members_new (member_id, name, phone, registration_date)
+        SELECT member_id,
+               CASE WHEN length(trim(COALESCE(name, ''))) > 0 THEN trim(name)
+                    ELSE 'Member #' || member_id END,
+               trim(COALESCE(phone, '')),
+               COALESCE(NULLIF(registration_date, ''), date('now', 'localtime'))
+        FROM members
+        """
+    )
+    # Fee type names become UNIQUE: keep the lowest id per name.
+    conn.execute(
+        """
+        INSERT INTO fee_types_new (fee_type_id, fee_name)
+        SELECT MIN(fee_type_id), trim(fee_name)
+        FROM fee_types
+        WHERE length(trim(COALESCE(fee_name, ''))) > 0
+        GROUP BY trim(fee_name)
+        """
+    )
+    conn.execute(
+        f"""
+        INSERT INTO member_fees_new
+            (fee_id, member_id, fee_type_id, total_amount, paid_amount,
+             payment_status, created_date, notes, last_payment_date)
+        SELECT mf.fee_id,
+               mf.member_id,
+               (SELECT ftn.fee_type_id FROM fee_types_new ftn
+                 WHERE ftn.fee_name = trim(ft.fee_name)),
+               MAX(COALESCE(mf.total_amount, 0), 0),
+               MAX(COALESCE(mf.paid_amount, 0), 0),
+               CASE WHEN mf.payment_status IN ({status_list}) THEN mf.payment_status
+                    ELSE 'Pending' END,
+               COALESCE(NULLIF(mf.created_date, ''), date('now', 'localtime')),
+               COALESCE(mf.notes, ''),
+               mf.last_payment_date
+        FROM member_fees mf
+        JOIN members_new m ON m.member_id = mf.member_id
+        JOIN fee_types ft ON ft.fee_type_id = mf.fee_type_id
+        WHERE length(trim(COALESCE(ft.fee_name, ''))) > 0
+        """
+    )
+    conn.execute(
+        """
+        INSERT INTO payments_new (payment_id, fee_id, amount, payment_method, notes, payment_date)
+        SELECT p.payment_id,
+               p.fee_id,
+               p.amount,
+               COALESCE(NULLIF(trim(p.payment_method), ''), 'Cash'),
+               COALESCE(p.notes, ''),
+               COALESCE(NULLIF(p.payment_date, ''), date('now', 'localtime'))
+        FROM payments p
+        JOIN member_fees_new mf ON mf.fee_id = p.fee_id
+        WHERE COALESCE(p.amount, 0) > 0
+        """
+    )
+
+    for old, new in (
+        ("members", "members_new"),
+        ("fee_types", "fee_types_new"),
+        ("member_fees", "member_fees_new"),
+        ("payments", "payments_new"),
+    ):
+        before = conn.execute(f"SELECT COUNT(*) FROM {old}").fetchone()[0]
+        after = conn.execute(f"SELECT COUNT(*) FROM {new}").fetchone()[0]
+        if before != after:
+            logger.warning(
+                "Migration 2: %s kept %d of %d rows (invalid or orphaned rows dropped)",
+                old,
+                after,
+                before,
+            )
+
+    for table in ("payments", "member_fees", "fee_types", "members"):
+        conn.execute(f"DROP TABLE {table}")
+    for table in ("members", "fee_types", "member_fees", "payments"):
+        conn.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+
+    conn.execute("CREATE INDEX idx_member_fees_member ON member_fees(member_id)")
+    conn.execute("CREATE INDEX idx_member_fees_status ON member_fees(payment_status)")
+    conn.execute("CREATE INDEX idx_payments_fee ON payments(fee_id)")
+    conn.execute("CREATE INDEX idx_members_phone ON members(phone)")
+
+
+MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
+    _migration_1_legacy_baseline,
+    _migration_2_constraints,
+)
+
+SCHEMA_VERSION = len(MIGRATIONS)
+
+
+def get_schema_version(db: DatabaseConnection) -> int:
+    """Return the database's current schema version."""
+    with db.session() as conn:
+        return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _has_user_tables(conn: sqlite3.Connection) -> bool:
+    row = conn.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+    ).fetchone()
+    return int(row[0]) > 0
+
+
+def _backup_before_upgrade(db: DatabaseConnection, from_version: int) -> None:
+    if db.is_memory or not os.path.exists(db.db_path):
+        return
+    backup_path = f"{db.db_path}.backup-v{from_version}"
+    if not os.path.exists(backup_path):
+        shutil.copy2(db.db_path, backup_path)
+        logger.info("Backed up database to %s before schema upgrade", backup_path)
+
+
+def apply_migrations(db: DatabaseConnection) -> int:
+    """Apply all pending migrations in order and return the resulting schema version."""
+    conn = db.connect()
+    try:
+        current = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        if current > SCHEMA_VERSION:
+            raise RuntimeError(
+                f"Database schema v{current} is newer than this app supports (v{SCHEMA_VERSION}). "
+                "Please update the application."
+            )
+        if current == SCHEMA_VERSION:
+            return current
+
+        if _has_user_tables(conn):
+            _backup_before_upgrade(db, current)
+
+        previous_isolation = conn.isolation_level
+        conn.isolation_level = None  # manual transaction control
+        # Foreign keys must be off while tables are rebuilt; must be set outside a transaction.
+        conn.execute("PRAGMA foreign_keys = OFF")
+        try:
+            for version in range(current + 1, SCHEMA_VERSION + 1):
+                conn.execute("BEGIN")
+                try:
+                    MIGRATIONS[version - 1](conn)
+                    violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+                    if violations:
+                        raise RuntimeError(
+                            f"Migration {version} left {len(violations)} foreign-key violations"
+                        )
+                    conn.execute(f"PRAGMA user_version = {version}")
+                    conn.execute("COMMIT")
+                    logger.info("Applied database migration %d", version)
+                except Exception:
+                    conn.execute("ROLLBACK")
+                    logger.exception("Database migration %d failed; rolled back", version)
+                    raise
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.isolation_level = previous_isolation
+        return SCHEMA_VERSION
+    finally:
+        db.release(conn)
+
+
+def seed_default_fee_types(db: DatabaseConnection) -> None:
+    """Insert any missing default fee types (idempotent)."""
+    with db.session() as conn:
+        for fee_name in DEFAULT_FEE_TYPES:
+            conn.execute("INSERT OR IGNORE INTO fee_types (fee_name) VALUES (?)", (fee_name,))
+
 
 def initialize_schema(db: DatabaseConnection) -> None:
-    """Create required tables, apply column migrations, and seed default fee types."""
-    with db.session() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS members (
-                member_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT,
-                phone TEXT,
-                registration_date TEXT
-            )
-            """
-        )
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS fee_types (
-                fee_type_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                fee_name TEXT
-            )
-            """
-        )
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS member_fees (
-                fee_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                member_id INTEGER,
-                fee_type_id INTEGER,
-                total_amount REAL,
-                paid_amount REAL DEFAULT 0,
-                payment_status TEXT,
-                created_date TEXT,
-                notes TEXT
-            )
-            """
-        )
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS payments (
-                payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                fee_id INTEGER,
-                amount REAL,
-                payment_method TEXT,
-                notes TEXT,
-                payment_date TEXT
-            )
-            """
-        )
-
-        try:
-            cursor.execute("ALTER TABLE member_fees ADD COLUMN last_payment_date TEXT")
-        except sqlite3.OperationalError:
-            pass
-
-        cursor.execute("SELECT fee_name FROM fee_types")
-        existing_types = {row["fee_name"] for row in cursor.fetchall()}
-        for fee_name in DEFAULT_FEE_TYPES:
-            if fee_name not in existing_types:
-                cursor.execute("INSERT INTO fee_types (fee_name) VALUES (?)", (fee_name,))
+    """Bring the database up to the latest schema and seed default fee types."""
+    apply_migrations(db)
+    seed_default_fee_types(db)

@@ -4,6 +4,11 @@ from dataclasses import dataclass
 from typing import Mapping
 
 
+def _optional(row: Mapping[str, object], key: str) -> object:
+    """Read a column that a query may not select (works for dicts and sqlite3.Row)."""
+    return row[key] if key in row.keys() else None
+
+
 @dataclass(frozen=True)
 class FeeType:
     """Represents a catalog fee category (e.g. Monthly Fee)."""
@@ -45,17 +50,13 @@ class MemberFee:
         return cls(
             fee_id=int(row["fee_id"]),
             member_id=int(row["member_id"]),
-            member_name=str(row.get("member_name") or "Unknown")
-            if isinstance(row, dict)
-            else str(row["member_name"] or "Unknown")
-            if "member_name" in row.keys()
-            else "Unknown",
+            member_name=str(_optional(row, "member_name") or "Unknown"),
             fee_type_id=int(row["fee_type_id"] or 0),
             fee_name=str(row["fee_name"] or "Unknown"),
             total_amount=float(row["total_amount"] or 0.0),
             paid_amount=float(row["paid_amount"] or 0.0),
             payment_status=str(row["payment_status"] or "Pending"),
-            last_payment_method=str(row["last_payment_method"] or "N/A"),
+            last_payment_method=str(_optional(row, "last_payment_method") or "N/A"),
             created_date=str(row["created_date"] or ""),
             last_payment_date=str(row["last_payment_date"] or ""),
             notes=str(row["notes"] or ""),

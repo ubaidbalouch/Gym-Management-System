@@ -12,9 +12,7 @@ from src.common.widgets import (
     AppTextField,
     StatusChip,
     TableColumn,
-    ask_save_excel,
-    show_error,
-    show_info,
+    run_excel_export,
     show_warning,
     status_row_tag,
 )
@@ -120,23 +118,18 @@ class SearchView(ttk.Frame):
     def search_members(self) -> None:
         """Query members matching the search term and display financial summaries."""
         term = self.search_field.get()
-        members = self.search_repo.search_members(term)
-        rows = []
-        for member in members:
-            details = self.search_repo.get_member_comprehensive_details(member.member_id)
-            if not details:
-                continue
-            rows.append(
-                (
-                    member.member_id,
-                    member.name,
-                    member.phone,
-                    details.overall_status,
-                    format_pkr(details.total_fees),
-                    format_pkr(details.paid_amount),
-                    format_pkr(details.pending_amount),
-                )
+        rows = [
+            (
+                member.member_id,
+                member.name,
+                member.phone,
+                summary.status,
+                format_pkr(summary.total),
+                format_pkr(summary.paid),
+                format_pkr(summary.pending),
             )
+            for member, summary in self.search_repo.search_members_with_summary(term)
+        ]
         self.results_table.set_rows(rows, tag_fn=lambda r, i: status_row_tag(str(r[3]), i))
 
     def clear_search(self) -> None:
@@ -176,14 +169,9 @@ class SearchView(ttk.Frame):
         if self._selected_member_id is None:
             show_warning("Selection Required", "Please select a member first!", parent=self)
             return
-        filename = ask_save_excel(
-            initial_filename=f"member_{self._selected_member_id}_report.xlsx",
+        member_id = self._selected_member_id
+        run_excel_export(
+            lambda filename: self.fee_repo.export_member_fees_excel(member_id, filename),
+            initial_filename=f"member_{member_id}_report.xlsx",
             parent=self,
         )
-        if not filename:
-            return
-        ok, msg = self.fee_repo.export_member_fees_excel(self._selected_member_id, filename)
-        if ok:
-            show_info("Export Complete", msg, parent=self)
-        else:
-            show_error("Export Failed", msg, parent=self)

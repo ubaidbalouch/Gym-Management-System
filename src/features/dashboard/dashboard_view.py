@@ -1,7 +1,6 @@
 """Dashboard summary view with shadcn/ui KPI cards, status pills, and breakdown table."""
 
 from tkinter import ttk
-from typing import Optional
 
 from src.common.theme import AppTheme
 from src.common.utils import format_pkr
@@ -12,9 +11,7 @@ from src.common.widgets import (
     StatCard,
     StatusChip,
     TableColumn,
-    ask_save_excel,
-    show_error,
-    show_info,
+    run_excel_export,
     status_row_tag,
 )
 from .dashboard_repository import DashboardRepository
@@ -23,16 +20,11 @@ from .dashboard_repository import DashboardRepository
 class DashboardView(ttk.Frame):
     """Displays gym financial KPIs, payment status breakdown, and report export."""
 
-    AUTO_REFRESH_MS = 5000
-
     def __init__(self, parent, repository: DashboardRepository) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.repository = repository
-        self._after_id: Optional[str] = None
         self._build_ui()
         self.refresh_stats()
-        self._schedule_refresh()
-        self.bind("<Destroy>", self._on_destroy, add="+")
 
     def _build_ui(self) -> None:
         s = AppTheme.spacing
@@ -169,33 +161,10 @@ class DashboardView(ttk.Frame):
         rows = [(status, count) for status, count in sorted(bd.items())]
         self.status_table.set_rows(rows, tag_fn=lambda r, i: status_row_tag(str(r[0]), i))
 
-    def _schedule_refresh(self) -> None:
-        self._after_id = self.after(self.AUTO_REFRESH_MS, self._auto_refresh)
-
-    def _auto_refresh(self) -> None:
-        if not self.winfo_exists():
-            return
-        try:
-            self.refresh_stats()
-        finally:
-            if self.winfo_exists():
-                self._schedule_refresh()
-
-    def _on_destroy(self, event) -> None:
-        if event.widget is self and self._after_id is not None:
-            try:
-                self.after_cancel(self._after_id)
-            except Exception:
-                pass
-            self._after_id = None
-
     def export_payments(self) -> None:
         """Prompt for destination and export payment report to Excel."""
-        filename = ask_save_excel(initial_filename="gym_payment_report.xlsx", parent=self)
-        if not filename:
-            return
-        ok, msg = self.repository.export_payment_report(filename)
-        if ok:
-            show_info("Export Complete", msg, parent=self)
-        else:
-            show_error("Export Failed", msg, parent=self)
+        run_excel_export(
+            self.repository.export_payment_report,
+            initial_filename="gym_payment_report.xlsx",
+            parent=self,
+        )

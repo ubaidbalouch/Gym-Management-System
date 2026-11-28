@@ -2,7 +2,7 @@
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from typing import Optional
+from typing import Callable, Optional
 
 from src.common.theme import AppTheme, apply_dark_titlebar
 
@@ -71,3 +71,19 @@ def ask_save_excel(initial_filename: str = "", parent: Optional[tk.Misc] = None)
         filetypes=[("Excel files", "*.xlsx"), ("All files", "*.*")],
         initialfile=initial_filename,
     )
+
+
+def run_excel_export(
+    export_fn: Callable[[str], tuple[bool, str]],
+    initial_filename: str = "",
+    parent: Optional[tk.Misc] = None,
+) -> None:
+    """Ask for an .xlsx destination, run ``export_fn(filename)`` and report the result."""
+    filename = ask_save_excel(initial_filename=initial_filename, parent=parent)
+    if not filename:
+        return
+    ok, msg = export_fn(filename)
+    if ok:
+        show_info("Export Complete", msg, parent=parent)
+    else:
+        show_error("Export Failed", msg, parent=parent)

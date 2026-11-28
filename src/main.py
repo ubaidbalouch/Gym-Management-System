@@ -1,5 +1,6 @@
 """Main application shell wiring shadcn/ui sidebar, theme, repositories, and feature views."""
 
+import logging
 import os
 import tkinter as tk
 from tkinter import ttk
@@ -7,6 +8,7 @@ from typing import Callable, Optional
 
 from src.common.database import DatabaseConnection, initialize_schema
 from src.common.theme import AppTheme, enable_high_dpi_awareness
+from src.common.utils.logger import setup_logging
 from src.common.widgets import AppChip, AppSidebar, SidebarNavItem, ask_confirm, show_error
 from src.features.dashboard.dashboard_repository import DashboardRepository
 from src.features.dashboard.dashboard_view import DashboardView
@@ -21,12 +23,14 @@ from src.features.payments.payment_repository import PaymentRepository
 from src.features.search.search_repository import SearchRepository
 from src.features.search.search_view import SearchView
 
+logger = logging.getLogger(__name__)
+
 NAV_ITEMS: tuple[SidebarNavItem, ...] = (
     SidebarNavItem("dashboard", "Dashboard", "▣", "Overview", "Financial metrics and status overview"),
     SidebarNavItem("members", "Members", "◎", "Operations", "Register, edit, and inspect gym members"),
     SidebarNavItem("fees", "Member Fees", "▤", "Operations", "Assigned fees and status filter ledger"),
     SidebarNavItem("payments", "Payments (PKR)", "◈", "Operations", "Assign fees and record PKR payments"),
-    SidebarNavItem("history", "Payment History", "◷", "Operations", "Chronological fee and payment records"),
+    SidebarNavItem("history", "Payment History", "◷", "Operations", "Every payment transaction received"),
     SidebarNavItem("search", "Search & Reports", "⌕", "Insights", "Find members and export statements"),
     SidebarNavItem("help", "Help & Guide", "?", "Insights", "Quick reference and workflow guide"),
 )
@@ -44,6 +48,7 @@ class GymManagementApp:
         self.root.geometry("1280x820")
         self.root.minsize(1060, 660)
 
+        self.root.report_callback_exception = self._report_callback_exception
         self._apply_window_icon()
         AppTheme.apply(self.root)
 
@@ -53,12 +58,15 @@ class GymManagementApp:
         self.member_repo = MemberRepository(self.db)
         self.fee_repo = FeeRepository(self.db)
         self.payment_repo = PaymentRepository(self.db)
-        self.dashboard_repo = DashboardRepository(self.db)
-        self.search_repo = SearchRepository(self.db)
+        self.dashboard_repo = DashboardRepository(self.db, fee_repo=self.fee_repo)
+        self.search_repo = SearchRepository(
+            self.db, member_repo=self.member_repo, fee_repo=self.fee_repo
+        )
 
         self._route_meta = {item.key: item for item in NAV_ITEMS}
         self._views: dict[str, ttk.Frame] = {}
         self._refresh_handlers: dict[str, Callable[[], None]] = {}
+        self._active_route: Optional[str] = None
 
         self._setup_ui()
         self._center_window()
@@ -186,15 +194,27 @@ class GymManagementApp:
         self.topbar_title_var.set(meta.label)
         self.topbar_subtitle_var.set(meta.subtitle)
         view.tkraise()
+        self._active_route = key
 
+        # Views are refreshed when shown, so hidden views never hold stale data.
         handler = self._refresh_handlers.get(key)
         if handler:
             handler()
 
     def refresh_all(self) -> None:
-        """Synchronize all data-driven views after any create/update/delete/payment."""
-        for handler in self._refresh_handlers.values():
+        """Reload the visible view after a data change; hidden views reload when shown."""
+        handler = self._refresh_handlers.get(self._active_route or "")
+        if handler:
             handler()
+
+    def _report_callback_exception(self, exc_type, exc_value, exc_tb) -> None:
+        """Log and surface errors raised inside Tk callbacks (button clicks, etc.)."""
+        logger.error("Unhandled UI error", exc_info=(exc_type, exc_value, exc_tb))
+        show_error(
+            "Unexpected Error",
+            f"Something went wrong:\n{exc_value}\n\nDetails were written to the log file.",
+            parent=self.root,
+        )
 
     def _center_window(self) -> None:
         self.root.update_idletasks()
@@ -214,14 +234,18 @@ class GymManagementApp:
         try:
             self.root.mainloop()
         except Exception as exc:
+            logger.exception("Application error")
             show_error("Application Error", f"An unexpected error occurred:\n{exc}")
 
 
 def main() -> None:
     """Application entrypoint."""
+    log_path = setup_logging()
+    logger.info("Starting GymOS %s", GymManagementApp.APP_VERSION)
     enable_high_dpi_awareness()
     try:
         app = GymManagementApp()
         app.run()
     except Exception as exc:
+        logger.exception("Startup failed (log: %s)", log_path)
         show_error("Startup Error", f"Failed to start application:\n{exc}")

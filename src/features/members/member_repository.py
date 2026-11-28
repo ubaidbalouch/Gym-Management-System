@@ -49,22 +49,12 @@ class MemberRepository:
             return cursor.rowcount > 0
 
     def delete(self, member_id: int) -> bool:
-        """Delete a member along with their assigned fees and payment records."""
+        """Delete a member; their fees and payments are removed by ON DELETE CASCADE."""
         with self.db.session() as conn:
-            conn.execute(
-                """
-                DELETE FROM payments
-                WHERE fee_id IN (SELECT fee_id FROM member_fees WHERE member_id = ?)
-                """,
-                (member_id,),
-            )
-            conn.execute("DELETE FROM member_fees WHERE member_id = ?", (member_id,))
             cursor = conn.execute("DELETE FROM members WHERE member_id = ?", (member_id,))
             return cursor.rowcount > 0
 
     def delete_all(self) -> None:
-        """Permanently delete all payments, fees, and members."""
+        """Permanently delete all members (cascading to their fees and payments)."""
         with self.db.session() as conn:
-            conn.execute("DELETE FROM payments")
-            conn.execute("DELETE FROM member_fees")
             conn.execute("DELETE FROM members")

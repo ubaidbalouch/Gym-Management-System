@@ -173,9 +173,16 @@ class MemberManagementView(ttk.Frame):
             show_warning("Selection Required", "Please select a member to edit!", parent=self)
             return
 
-        self.member_id_field.set(selected[0])
-        self.name_field.set(selected[1])
-        self.phone_field.set(selected[2])
+        # Load from the database so the form shows exactly what is stored.
+        member = self.member_repo.get_by_id(int(selected[0]))
+        if not member:
+            show_error("Not Found", f"Member ID {selected[0]} not found.", parent=self)
+            self.refresh_members_list()
+            return
+
+        self.member_id_field.set(str(member.member_id))
+        self.name_field.set(member.name)
+        self.phone_field.set(member.phone)
         self.name_field.focus()
 
     def update_member(self) -> None:

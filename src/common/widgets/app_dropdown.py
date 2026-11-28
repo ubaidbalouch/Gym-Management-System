@@ -122,13 +122,13 @@ class _DropdownSheet(tk.Toplevel):
         if self._parent_cfg_bind_id:
             try:
                 top.unbind("<Configure>", self._parent_cfg_bind_id)
-            except Exception:
+            except tk.TclError:
                 pass
             self._parent_cfg_bind_id = None
         if self._parent_esc_bind_id:
             try:
                 top.unbind("<Escape>", self._parent_esc_bind_id)
-            except Exception:
+            except tk.TclError:
                 pass
             self._parent_esc_bind_id = None
         if self.winfo_exists():

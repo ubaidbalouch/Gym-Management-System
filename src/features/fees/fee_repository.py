@@ -7,7 +7,14 @@ from src.common.database import DatabaseConnection
 from src.common.utils import export_query_to_excel
 from .fee_model import FeeType, MemberFee
 
-_BASE_FEE_SELECT = """
+# Most recent payment method used against a fee (alias ``mf`` = member_fees).
+LAST_PAYMENT_METHOD_SQL = """(
+    SELECT p.payment_method FROM payments p
+    WHERE p.fee_id = mf.fee_id
+    ORDER BY p.payment_id DESC LIMIT 1
+)"""
+
+_BASE_FEE_SELECT = f"""
     SELECT
         mf.fee_id,
         mf.member_id,
@@ -20,13 +27,7 @@ _BASE_FEE_SELECT = """
         mf.created_date,
         mf.last_payment_date,
         mf.notes,
-        (
-            SELECT p.payment_method
-            FROM payments p
-            WHERE p.fee_id = mf.fee_id
-            ORDER BY p.payment_id DESC
-            LIMIT 1
-        ) AS last_payment_method
+        {LAST_PAYMENT_METHOD_SQL} AS last_payment_method
     FROM member_fees mf
     LEFT JOIN fee_types ft ON mf.fee_type_id = ft.fee_type_id
     LEFT JOIN members m ON mf.member_id = m.member_id
@@ -110,7 +111,7 @@ class FeeRepository:
 
     def export_member_fees_excel(self, member_id: int, filename: str) -> tuple[bool, str]:
         """Export a single member's fees to Excel."""
-        query = """
+        query = f"""
             SELECT
                 m.name AS 'Member Name',
                 mf.fee_id AS 'Fee ID',
@@ -119,11 +120,7 @@ class FeeRepository:
                 COALESCE(mf.paid_amount, 0) AS 'Paid',
                 (mf.total_amount - COALESCE(mf.paid_amount, 0)) AS 'Pending',
                 COALESCE(mf.payment_status, 'Pending') AS 'Status',
-                (
-                    SELECT payment_method FROM payments
-                    WHERE fee_id = mf.fee_id
-                    ORDER BY payment_id DESC LIMIT 1
-                ) AS 'Method'
+                {LAST_PAYMENT_METHOD_SQL} AS 'Method'
             FROM member_fees mf
             LEFT JOIN fee_types ft ON mf.fee_type_id = ft.fee_type_id
             LEFT JOIN members m ON mf.member_id = m.member_id
@@ -140,15 +137,11 @@ class FeeRepository:
 
     def export_all_fees_excel(self, filename: str) -> tuple[bool, str]:
         """Export all member fees and payment statuses to Excel."""
-        query = """
+        query = f"""
             SELECT
                 m.name AS 'Member Name',
                 ft.fee_name AS 'Fee Type',
-                (
-                    SELECT payment_method FROM payments
-                    WHERE fee_id = mf.fee_id
-                    ORDER BY payment_id DESC LIMIT 1
-                ) AS 'Payment Method',
+                {LAST_PAYMENT_METHOD_SQL} AS 'Payment Method',
                 COALESCE(mf.payment_status, 'Pending') AS 'Status',
                 mf.created_date AS 'Fee Date',
                 mf.total_amount AS 'Total Amount',
