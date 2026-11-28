@@ -13,6 +13,7 @@ from src.features.fees.fee_service import (
     compute_payment_status,
     remaining_balance,
 )
+from src.features.settings.settings_service import DEFAULT_PAYMENT_METHODS, SettingsService
 from .payment_model import Payment
 
 _BASE_PAYMENT_SELECT = """
@@ -76,11 +77,16 @@ def _recalculate_fee(conn: sqlite3.Connection, fee_id: int) -> str:
 class PaymentRepository:
     """Data access methods for fee payments."""
 
-    PAYMENT_METHODS = ("Cash", "Card", "Bank Transfer", "Jazz Cash", "Easy Paisa")
+    PAYMENT_METHODS = DEFAULT_PAYMENT_METHODS  # defaults; the live list comes from Settings
     STATUS_FILTERS = ("All", "Valid", "Voided", "Refunded")
 
     def __init__(self, db: DatabaseConnection) -> None:
         self.db = db
+        self.settings = SettingsService(db)
+
+    def payment_methods(self) -> tuple[str, ...]:
+        """Payment methods offered for new payments (editable in Settings)."""
+        return self.settings.payment_methods()
 
     def record(
         self,
@@ -98,7 +104,7 @@ class PaymentRepository:
         if amount <= 0:
             raise ValueError("Payment amount must be greater than 0!")
         method = payment_method.strip() or "Cash"
-        if method not in self.PAYMENT_METHODS:
+        if method not in self.payment_methods():
             raise ValueError(f"Unknown payment method '{method}'.")
         pdate_iso = payment_date or date.today().isoformat()
 

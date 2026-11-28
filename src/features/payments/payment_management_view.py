@@ -5,7 +5,7 @@ from tkinter import ttk
 from typing import Callable, Optional
 
 from src.common.theme import AppTheme
-from src.common.utils import format_pkr, parse_positive_amount
+from src.common.utils import currency_code, format_pkr, parse_positive_amount
 from src.common.widgets import (
     AppButton,
     AppCard,
@@ -146,7 +146,7 @@ class PaymentManagementView(ttk.Frame):
         self.fee_type_dropdown.pack(fill="x", pady=(0, s.md))
 
         self.assign_amount_field = AppTextField(
-            assign_card.content, label="Amount (PKR) *", placeholder="e.g. 3000"
+            assign_card.content, label=f"Amount ({currency_code()}) *", placeholder="e.g. 3000"
         )
         self.assign_amount_field.pack(fill="x", pady=(0, s.md))
 
@@ -172,7 +172,7 @@ class PaymentManagementView(ttk.Frame):
         payment_card = AppCard(
             cards_grid,
             title="Record Payment",
-            subtitle="Apply a partial or full PKR payment to an existing fee",
+            subtitle="Apply a partial or full payment to an existing fee",
         )
         payment_card.grid(row=0, column=1, sticky="nsew")
 
@@ -186,14 +186,14 @@ class PaymentManagementView(ttk.Frame):
         self.payment_fee_id_field.pack(fill="x", pady=(0, s.md))
 
         self.payment_amount_field = AppTextField(
-            payment_card.content, label="Payment Amount (PKR) *", placeholder="e.g. 1500"
+            payment_card.content, label=f"Payment Amount ({currency_code()}) *", placeholder="e.g. 1500"
         )
         self.payment_amount_field.pack(fill="x", pady=(0, s.md))
 
         self.payment_method_dropdown = AppDropdown(
             payment_card.content,
             label="Payment Method",
-            options=PaymentRepository.PAYMENT_METHODS,
+            options=self.payment_repo.payment_methods(),
             initial_value="Cash",
             readonly=True,
         )
@@ -222,6 +222,7 @@ class PaymentManagementView(ttk.Frame):
 
     def populate_dropdowns(self) -> None:
         """Refresh member and fee-type dropdown options."""
+        self.payment_method_dropdown.set_options(self.payment_repo.payment_methods())
         self.populate_members_dropdown()
         fee_types = self.fee_repo.get_fee_types()
         self.fee_type_dropdown.set_options(

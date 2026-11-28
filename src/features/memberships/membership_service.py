@@ -136,10 +136,17 @@ class MembershipService:
         db: DatabaseConnection,
         plan_repo: Optional[PlanRepository] = None,
         clock: Callable[[], date] = date.today,
+        expiring_days: Optional[Callable[[], int]] = None,
     ) -> None:
         self.db = db
         self.plans = plan_repo or PlanRepository(db)
         self.clock = clock
+        self._expiring_days = expiring_days
+
+    @property
+    def expiring_soon_days(self) -> int:
+        """Days before the end date when a plan counts as 'Expiring' (Settings, default 7)."""
+        return self._expiring_days() if self._expiring_days else EXPIRING_SOON_DAYS
 
     # ----- queries ---------------------------------------------------------------
 
@@ -187,12 +194,16 @@ class MembershipService:
         for row in rows:
             m = Membership.from_row(row)
             by_member.setdefault(m.member_id, []).append(m)
-        return {mid: self._status_from(ms) for mid, ms in by_member.items()}
+        days = self.expiring_soon_days  # read the setting once, not once per member
+        return {mid: self._status_with(ms, days) for mid, ms in by_member.items()}
 
     def _status_from(self, memberships: list[Membership]) -> MemberStatus:
         """memberships must be newest-first."""
         if not memberships:
             return MemberStatus("No Plan")
+        return self._status_with(memberships, self.expiring_soon_days)
+
+    def _status_with(self, memberships: list[Membership], expiring_days: int) -> MemberStatus:
         today = self.clock()
         iso = today.isoformat()
         for m in memberships:
@@ -206,7 +217,7 @@ class MembershipService:
             m = current[0]
             end = self._chain_end(memberships, m)
             days = max(0, (date.fromisoformat(end) - today).days + 1)
-            status = "Expiring" if days <= EXPIRING_SOON_DAYS else "Active"
+            status = "Expiring" if days <= expiring_days else "Active"
             return MemberStatus(status, m.plan_name, end, days)
         upcoming = [m for m in memberships if m.status == "Active" and m.start_date > iso]
         if upcoming:

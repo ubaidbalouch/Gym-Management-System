@@ -66,7 +66,7 @@ class ReceiptService:
     ) -> None:
         self.payments = payments
         self.folder = folder or os.path.join(app_data_dir(), "receipts")
-        self.profile = profile or current_profile()
+        self._profile = profile  # fixed profile (tests); otherwise read from Settings each time
 
     def create(self, payment_id: int) -> str:
         """(Re)generate the receipt PDF and return its path. Raises RuntimeError if PDFs are unavailable."""
@@ -74,7 +74,7 @@ class ReceiptService:
         os.makedirs(self.folder, exist_ok=True)
         path = os.path.join(self.folder, f"{ctx.payment.receipt_no}.pdf")
         try:
-            build_receipt_pdf(receipt_document(ctx, self.profile), path)
+            build_receipt_pdf(receipt_document(ctx, self._profile or current_profile()), path)
         except ImportError as exc:
             raise RuntimeError(MISSING_REPORTLAB) from exc
         return path

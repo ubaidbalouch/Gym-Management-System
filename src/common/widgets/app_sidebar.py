@@ -6,6 +6,7 @@ from tkinter import ttk
 from typing import Callable, Optional, Sequence
 
 from src.common.theme import AppTheme
+from src.common.utils.currency import currency_code
 from .canvas_primitives import draw_pill
 
 
@@ -186,7 +187,7 @@ class AppSidebar(tk.Frame):
 
         tk.Label(
             footer,
-            text=f"{version} · Currency: PKR",
+            text=f"{version} · Currency: {currency_code()}",
             bg=c.sidebar_bg,
             fg=c.text_muted,
             font=AppTheme.typography.caption,

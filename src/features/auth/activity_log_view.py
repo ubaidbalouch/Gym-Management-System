@@ -52,6 +52,12 @@ ACTION_LABELS = {
     "class.deactivate": "Deactivated class",
     "class.enroll": "Enrolled in class",
     "class.unenroll": "Removed from class",
+    "settings.update": "Changed settings",
+    "settings.payment_methods": "Changed payment methods",
+    "settings.fee_type_add": "Added fee type",
+    "settings.fee_type_remove": "Removed fee type",
+    "backup.create": "Made a backup",
+    "backup.restore": "Restored a backup",
 }
 
 

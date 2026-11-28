@@ -48,6 +48,9 @@ from src.features.reports.report_service import ReportService
 from src.features.reports.reports_view import ReportsView
 from src.features.search.search_repository import SearchRepository
 from src.features.search.search_view import SearchView
+from src.features.settings.backup_service import BackupService
+from src.features.settings.settings_service import SettingsService, apply_runtime_settings
+from src.features.settings.settings_view import SettingsView
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +60,7 @@ NAV_ITEMS: tuple[SidebarNavItem, ...] = (
     SidebarNavItem("members", "Members", "◎", "Operations", "Register, edit, and inspect gym members"),
     SidebarNavItem("fees", "Member Fees", "▤", "Operations", "Assigned fees and status filter ledger"),
     SidebarNavItem("classes", "Classes", "◫", "Operations", "Weekly timetable, rosters and enrollment"),
-    SidebarNavItem("payments", "Payments (PKR)", "◈", "Operations", "Assign fees and record PKR payments"),
+    SidebarNavItem("payments", "Payments", "◈", "Operations", "Assign fees and record payments"),
     SidebarNavItem("history", "Payment History", "◷", "Operations", "Every payment transaction received"),
     SidebarNavItem("search", "Search", "⌕", "Insights", "Find members and export statements"),
     SidebarNavItem("reports", "Reports", "▤", "Insights", "Revenue, balances, members and attendance by date range"),
@@ -65,6 +68,7 @@ NAV_ITEMS: tuple[SidebarNavItem, ...] = (
     SidebarNavItem("trainers", "Trainers", "♙", "Admin", "Trainers, their clients and salary payouts"),
     SidebarNavItem("plans", "Plans", "▦", "Admin", "Membership plans, lengths and prices"),
     SidebarNavItem("users", "Users", "☺", "Admin", "Staff accounts, roles and passwords"),
+    SidebarNavItem("settings", "Settings", "✦", "Admin", "Gym details, payment methods, fee types, backups"),
     SidebarNavItem("activity", "Activity Log", "≡", "Admin", "Who did what, and when"),
     SidebarNavItem("help", "Help & Guide", "?", "Help", "Quick reference and workflow guide"),
 )
@@ -75,7 +79,7 @@ ExitReason = Literal["quit", "logout"]
 class GymManagementApp:
     """Main window for one logged-in session. ``run()`` returns why the window closed."""
 
-    APP_VERSION = "v2.5.0"
+    APP_VERSION = "v3.0.0"
 
     def __init__(self, auth: AuthService, session: Session) -> None:
         self.auth = auth
@@ -100,9 +104,13 @@ class GymManagementApp:
             self.db, member_repo=self.member_repo, fee_repo=self.fee_repo
         )
         self.plan_repo = PlanRepository(self.db)
-        self.memberships = MembershipService(self.db, self.plan_repo)
+        self.settings = SettingsService(self.db)
+        apply_runtime_settings(self.settings)
+        self.backups = BackupService(self.db)
+        self.memberships = MembershipService(self.db, self.plan_repo, expiring_days=self.settings.expiring_days)
         self.memberships.expire_due()
-        self.attendance = AttendanceService(self.db, self.memberships)
+        self.attendance = AttendanceService(self.db, self.memberships,
+                                            checkin_policy=self.settings.checkin_policy)
         self.receipts = ReceiptService(self.payment_repo)
         self.reports = ReportService(self.db)
         self.trainers = TrainerService(self.db)
@@ -187,6 +195,7 @@ class GymManagementApp:
         self._create_views()
         self.select_route(self.home_route)
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
+        self._bind_shortcuts()
 
     def _create_views(self) -> None:
         """Build only the views this role may open."""
@@ -243,6 +252,9 @@ class GymManagementApp:
             "users": lambda: self._with_refresh(UsersView(area, self.auth, session), "refresh_users"),
             "activity": lambda: self._with_refresh(
                 ActivityLogView(area, self.auth.audit_repo), "refresh_log"
+            ),
+            "settings": lambda: self._with_refresh(
+                SettingsView(area, self.settings, self.backups, session, on_restored=self._after_restore), "refresh"
             ),
             "help": lambda: (HelpView(area), None),
         }
@@ -311,6 +323,43 @@ class GymManagementApp:
         if ask_confirm("Quit", "Are you sure you want to quit the application?", parent=self.root):
             self._close("quit")
 
+    # ----- keyboard shortcuts ---------------------------------------------------------------------
+
+    def _bind_shortcuts(self) -> None:
+        for sequence, action in (
+            ("<Control-k>", self.shortcut_check_in),
+            ("<Control-K>", self.shortcut_check_in),
+            ("<Control-f>", self.shortcut_find),
+            ("<Control-F>", self.shortcut_find),
+            ("<Control-n>", self.shortcut_new_member),
+            ("<Control-N>", self.shortcut_new_member),
+            ("<F5>", lambda: self.refresh_all()),
+        ):
+            self.root.bind(sequence, lambda _e, a=action: (a(), "break")[1])
+
+    def shortcut_check_in(self) -> None:
+        if "checkin" in self._views:
+            self.select_route("checkin")
+            self.view("checkin").search_field.focus()
+
+    def shortcut_find(self) -> None:
+        if "members" in self._views:
+            self.select_route("members")
+            self.view("members").search_field.focus()
+        elif "search" in self._views:
+            self.select_route("search")
+
+    def shortcut_new_member(self) -> None:
+        if "members" in self._views:
+            self.select_route("members")
+            self.view("members").open_new_member_form()
+
+    def _after_restore(self) -> None:
+        """Data was replaced: sign out so everything reloads from the restored database."""
+        apply_runtime_settings(self.settings)
+        self.exit_reason = "logout"
+        self.root.destroy()
+
     def _close(self, reason: ExitReason) -> None:
         self.exit_reason = reason
         self.auth.logout(self.session)
@@ -357,6 +406,12 @@ def main() -> None:
     try:
         db = DatabaseConnection()
         initialize_schema(db)
+        settings = SettingsService(db)
+        apply_runtime_settings(settings)
+        try:
+            BackupService(db).auto_backup(keep=settings.auto_backup_keep())
+        except Exception:  # a failed backup must never stop the gym from opening
+            logger.exception("Automatic backup failed")
         auth = AuthService(db)
         while True:
             session = LoginWindow(auth).run()

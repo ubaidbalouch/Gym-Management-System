@@ -1,83 +1,124 @@
-"""Help & user guide view styled as a clean 2x2 shadcn/ui card grid."""
+"""Help & quick guide: day-to-day workflows and keyboard shortcuts."""
 
+import tkinter as tk
 from tkinter import ttk
 
 from src.common.theme import AppTheme
 from src.common.widgets import AppCard
 
-_HELP_CARDS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+SHORTCUTS: tuple[tuple[str, str], ...] = (
+    ("Ctrl+K", "Check-in desk"),
+    ("Ctrl+F", "Find a member"),
+    ("Ctrl+N", "New member"),
+    ("F5", "Refresh this screen"),
+)
+
+_HELP_CARDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
-        "Dashboard & KPIs",
-        "Monitor member totals, receivables, and status counts",
+        "Front desk (Check-in)",
         (
-            "Track total registered members and open pending/partial fee counts",
-            "Review gross billed, collected, and remaining PKR balances",
-            "Export the complete payment breakdown report directly to Excel (.xlsx)",
+            "Type a member ID, phone or name and press Enter, then Check In.",
+            "Red = blocked (no running plan); an Admin can Override with a reason.",
+            "Amber = warning (fees overdue or plan ending soon) — still allowed.",
+            "Members already inside get Check Out; Today's list shows who is in.",
         ),
     ),
     (
-        "Member Management",
-        "Register members and inspect account ledgers",
+        "Members & plans",
         (
-            "Add new members with Name and Phone; Member IDs generate automatically",
-            "Select a directory row and click Edit Selected to update profile details",
-            "Double-click any row to open the full Member Details & export dialog",
+            "+ New Member saves the profile and can start the first plan.",
+            "Discounts: type an amount (500) or a percentage (10%).",
+            "Member details: Add / Renew Plan, Freeze / Unfreeze, Cancel (Admin).",
+            "Renewals start the day after the current plan ends.",
         ),
     ),
     (
-        "Fees & Payments (PKR)",
-        "Assign fee categories and apply partial or full payments",
+        "Fees, payments & receipts",
         (
-            "Assign Monthly, Admission, Personal Training, or Supplement fees",
-            "Use the Pick action in Record Payment to browse and select a Fee ID",
-            "Record partial or full payments via Cash, Card, Bank Transfer, Jazz Cash, or Easy Paisa",
+            "Starting a plan adds its fee automatically; other fees via Payments.",
+            "Record Payment → Open or Print the receipt (also reprintable later).",
+            "Admin: Void or Refund a payment in Payment History (reason required).",
+            "Admin: Change Amount / Delete Unpaid Fee in Member Fees.",
         ),
     ),
     (
-        "Search, History & Storage",
-        "Filter ledgers, search accounts, and keep data safe",
+        "Classes & trainers",
         (
-            "Use pill filters in Member Fees and Payment History to isolate Paid, Partial, or Pending records",
-            "Search instantly by Member ID, name, or phone in Search & Reports",
-            "All updates commit transactionally to the local SQLite database (gym.db)",
+            "Classes: click a class in the timetable, then Enroll by ID or phone.",
+            "Only members with a current plan can join; capacity is enforced.",
+            "Personal training: Member details → Training & Classes → Assign.",
+            "Admin: Trainers screen for salaries; Classes for the timetable.",
+        ),
+    ),
+    (
+        "Follow-up & reports",
+        (
+            "Dashboard → Needs Attention lists overdue, expiring and lapsed members.",
+            "Copy Reminder or Send on WhatsApp writes the message for you.",
+            "Attendance shows members who have not visited in 14+ days.",
+            "Admin: Reports by date range, exported to Excel or PDF.",
+        ),
+    ),
+    (
+        "Admin & safety",
+        (
+            "Users: add staff as Admin or Receptionist; Activity Log shows who did what.",
+            "Settings: gym name for receipts, currency, payment methods, fee types, rules.",
+            "A backup is made automatically every day; Back Up Now / Restore in Settings.",
+            "Data lives in gym.db next to the app; backups in the backups folder.",
         ),
     ),
 )
 
 
 class HelpView(ttk.Frame):
-    """Displays structured usage cards for the Gym Management System."""
+    """Workflow cards (two columns, scrollable) and the keyboard shortcuts."""
+
+    COLUMNS = 2
 
     def __init__(self, parent) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self._build_ui()
 
     def _build_ui(self) -> None:
-        s = AppTheme.spacing
+        s, c = AppTheme.spacing, AppTheme.colors
+        keys = "     ".join(f"{k}  {v}" for k, v in SHORTCUTS)
+        ttk.Label(self, text=f"Keyboard shortcuts:     {keys}", style="Muted.TLabel", wraplength=760).pack(
+            anchor="w", pady=(0, s.md))
 
-        grid = ttk.Frame(self)
-        grid.pack(fill="both", expand=True)
+        # Scrollable area so the guide never gets cut off on small windows.
+        viewport = tk.Canvas(self, bg=c.background, bd=0, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(self, orient="vertical", command=viewport.yview)
+        viewport.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        viewport.pack(side="left", fill="both", expand=True)
+        grid = ttk.Frame(viewport)
+        window = viewport.create_window(0, 0, anchor="nw", window=grid)
+        grid.bind("<Configure>", lambda _e: viewport.configure(scrollregion=viewport.bbox("all")))
+        viewport.bind("<Configure>", lambda e: self._fit(viewport, window, e.width))
+        self.bind("<Enter>", lambda _e: self.bind_all(
+            "<MouseWheel>", lambda e: viewport.yview_scroll(-1 if e.delta > 0 else 1, "units")))
+        self.bind("<Leave>", lambda _e: self.unbind_all("<MouseWheel>"))
 
-        for idx, (title, subtitle, bullets) in enumerate(_HELP_CARDS):
-            row, col = divmod(idx, 2)
-            card = AppCard(grid, title=title, subtitle=subtitle)
-            card.grid(
-                row=row,
-                column=col,
-                sticky="nsew",
-                padx=(0, s.md if col == 0 else 0),
-                pady=(0, s.md if row == 0 else 0),
-            )
-            for bullet in bullets:
-                ttk.Label(
-                    card.content,
-                    text=f"•  {bullet}",
-                    style="Surface.TLabel",
-                    wraplength=420,
-                    justify="left",
-                ).pack(anchor="w", pady=(0, s.sm))
+        self._labels: list[ttk.Label] = []
+        for idx, (title, lines) in enumerate(_HELP_CARDS):
+            row, col = divmod(idx, self.COLUMNS)
+            card = AppCard(grid, title=title)
+            card.grid(row=row, column=col, sticky="nsew", padx=(0, s.md if col < self.COLUMNS - 1 else 0),
+                      pady=(0, s.md))
+            for line in lines:
+                label = ttk.Label(card.content, text=f"•  {line}", style="Surface.TLabel", justify="left")
+                label.pack(anchor="w", pady=2)
+                self._labels.append(label)
+        for col in range(self.COLUMNS):
+            grid.columnconfigure(col, weight=1, uniform="help")
+        self.cards = [w for w in grid.winfo_children() if isinstance(w, AppCard)]
 
-        grid.columnconfigure(0, weight=1, uniform="helpcols")
-        grid.columnconfigure(1, weight=1, uniform="helpcols")
-        grid.rowconfigure(0, weight=1)
-        grid.rowconfigure(1, weight=1)
+    def _fit(self, viewport: tk.Canvas, window: int, width: int) -> None:
+        """Make cards fill the width and wrap their text to it."""
+        viewport.itemconfigure(window, width=width)
+        wrap = max(200, width // self.COLUMNS - 70)
+        for label in self._labels:
+            label.configure(wraplength=wrap)
+        for card in self.cards:
+            card.refit()

@@ -458,6 +458,11 @@ def _migration_7_trainers_and_classes(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX idx_payouts_paid_on ON trainer_payouts(paid_on)")
 
 
+def _migration_8_settings(conn: sqlite3.Connection) -> None:
+    """Key/value app settings (gym details, currency, payment methods, rules)."""
+    conn.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migration_1_legacy_baseline,
     _migration_2_constraints,
@@ -466,6 +471,7 @@ MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migration_5_attendance,
     _migration_6_receipts_and_voids,
     _migration_7_trainers_and_classes,
+    _migration_8_settings,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

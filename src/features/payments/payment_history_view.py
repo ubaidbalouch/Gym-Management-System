@@ -59,7 +59,7 @@ class PaymentHistoryView(ttk.Frame):
                                            width=8, on_select=lambda _v: self.refresh_history())
         self.status_dropdown.pack(side="right", padx=(0, s.sm))
         ttk.Label(filter_bar, text="Status", style="FieldLabel.TLabel").pack(side="right", padx=(0, s.xs))
-        options = (("All", "All"),) + tuple((m, m) for m in PaymentRepository.PAYMENT_METHODS)
+        options = (("All", "All"),) + tuple((m, m) for m in self.payment_repo.payment_methods())
         self.filter_chips = AppChipGroup(filter_bar, options=options, initial_key="All",
                                          on_change=lambda _k: self.refresh_history(), surface=True)
         self.filter_chips.pack(side="left")

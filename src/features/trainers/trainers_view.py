@@ -4,7 +4,7 @@ from tkinter import ttk
 from typing import Optional
 
 from src.common.theme import AppTheme
-from src.common.utils import format_display_date, format_pkr, iso_to_ddmmyyyy, parse_positive_amount
+from src.common.utils import currency_code, format_display_date, format_pkr, iso_to_ddmmyyyy, parse_positive_amount
 from src.common.widgets import (
     AppButton,
     AppCard,
@@ -41,7 +41,7 @@ class TrainersView(ttk.Frame):
         self.name_field = AppTextField(row, label="Name *", placeholder="e.g. Sara Khan", width=12)
         self.phone_field = AppTextField(row, label="Phone", placeholder="e.g. 0300-1234567", width=10)
         self.spec_field = AppTextField(row, label="Specialization", placeholder="e.g. Yoga, Strength", width=10)
-        self.salary_field = AppTextField(row, label="Monthly Salary (PKR)", placeholder="e.g. 40000", width=8)
+        self.salary_field = AppTextField(row, label=f"Monthly Salary ({currency_code()})", placeholder="e.g. 40000", width=8)
         self.join_field = AppDateField(row, label="Joined", width=9)
         fields = (self.name_field, self.phone_field, self.spec_field, self.salary_field, self.join_field)
         for col, widget in enumerate(fields):

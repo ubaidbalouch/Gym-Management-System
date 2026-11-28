@@ -8,6 +8,7 @@ from src.common.database import DatabaseConnection, initialize_schema
 from src.features.auth import passwords
 from src.features.auth.auth_service import AuthService
 from src.features.auth.permissions import ROLE_RECEPTIONIST
+from src.features.settings.settings_service import apply_runtime_settings
 from src.main import NAV_ITEMS, GymManagementApp
 
 
@@ -32,8 +33,11 @@ class AppTestCase(unittest.TestCase):
 
     def tearDown(self) -> None:
         passwords.DEFAULT_ITERATIONS = self._iterations
-        if self.app.root.winfo_exists():
+        try:
             self.app.root.destroy()
+        except Exception:
+            pass  # already closed (e.g. signed out by the test)
+        apply_runtime_settings(None)  # the app pointed receipts/currency at this test's database
         os.remove(self.path)
 
     def seed_member_with_payment(self) -> int:

@@ -125,10 +125,17 @@ class AttendanceService:
         db: DatabaseConnection,
         memberships: MembershipService,
         clock: Callable[[], datetime] = datetime.now,
+        checkin_policy: Optional[Callable[[], str]] = None,
     ) -> None:
         self.db = db
         self.memberships = memberships
         self.clock = clock
+        self._checkin_policy = checkin_policy
+
+    @property
+    def checkin_policy(self) -> str:
+        """'block' (default): no running plan needs an Admin override; 'warn': only a warning."""
+        return self._checkin_policy() if self._checkin_policy else "block"
 
     def _now(self) -> datetime:
         return self.clock().replace(microsecond=0)
@@ -190,9 +197,13 @@ class AttendanceService:
             ).fetchone()[0]
 
         block = ""
-        if status.status not in ALLOWED_STATUSES:
-            block = f"{member.name} {_BLOCK_REASONS.get(status.status, 'cannot check in')}."
         warnings = []
+        if status.status not in ALLOWED_STATUSES:
+            reason = f"{member.name} {_BLOCK_REASONS.get(status.status, 'cannot check in')}."
+            if self.checkin_policy == "warn":
+                warnings.append(reason)
+            else:
+                block = reason
         if overdue > 0:
             warnings.append(f"Overdue fees: {format_pkr(overdue)}. Please collect payment.")
         if status.status == "Expiring":

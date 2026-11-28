@@ -4,7 +4,7 @@ from tkinter import ttk
 from typing import Optional
 
 from src.common.theme import AppTheme
-from src.common.utils import format_pkr
+from src.common.utils import currency_code, format_pkr
 from src.common.widgets import (
     AppButton,
     AppCard,
@@ -47,8 +47,8 @@ class PlansView(ttk.Frame):
         self.duration_field = AppTextField(row, label="Length *", placeholder="e.g. 1", width=6)
         self.unit_dropdown = AppDropdown(row, label="Unit", options=tuple(_UNIT_LABELS.values()),
                                          initial_value="Months", width=10)
-        self.price_field = AppTextField(row, label="Price (PKR) *", placeholder="e.g. 3000", width=10)
-        self.admission_field = AppTextField(row, label="Admission Fee (PKR)", placeholder="0", width=10)
+        self.price_field = AppTextField(row, label=f"Price ({currency_code()}) *", placeholder="e.g. 3000", width=10)
+        self.admission_field = AppTextField(row, label=f"Admission Fee ({currency_code()})", placeholder="0", width=10)
         self.description_field = AppTextField(row, label="Description", placeholder="Optional", width=14)
         widgets = (self.name_field, self.duration_field, self.unit_dropdown, self.price_field,
                    self.admission_field, self.description_field)

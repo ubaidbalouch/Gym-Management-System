@@ -24,7 +24,7 @@ from src.common.widgets import (
 )
 from src.features.auth.auth_service import Session
 from src.features.auth.permissions import Permission
-from src.features.memberships.membership_service import AttentionItem, EXPIRING_SOON_DAYS, MembershipService
+from src.features.memberships.membership_service import AttentionItem, MembershipService
 from src.features.reports.reminders import reminder_text, whatsapp_url
 from src.features.reports.report_service import ReportService, month_label
 from .dashboard_repository import DashboardRepository
@@ -58,7 +58,8 @@ class DashboardView(ttk.Frame):
         grid.pack(fill="x", pady=(0, s.md))
         cards = (
             ("active_members_card", "Active Members", "0", "Plan running today", "Active", c.success),
-            ("expiring_card", "Expiring Soon", "0", f"Within {EXPIRING_SOON_DAYS} days", "Renew", c.warning),
+            ("expiring_card", "Expiring Soon", "0", f"Within {self.memberships.expiring_soon_days} days", "Renew",
+             c.warning),
             ("overdue_card", "Overdue", format_pkr(0), "Unpaid after due date", "Overdue", c.danger),
             ("total_paid_card", "Total Collected", format_pkr(0), "All payments received", "Paid", c.success),
             ("total_members_card", "Total Members", "0", "Registered accounts", "Members", None),
@@ -101,7 +102,8 @@ class DashboardView(ttk.Frame):
         attention_card = AppCard(
             stack,
             title="Needs Attention",
-            subtitle=f"Overdue fees, plans ending within {EXPIRING_SOON_DAYS} days, and plans that ended in the last 30 days",
+            subtitle=f"Overdue fees, plans ending within {self.memberships.expiring_soon_days} days, "
+            "and plans that ended in the last 30 days",
         )
         attention_card.grid(row=0, column=0, sticky="nsew")
         reminder_bar = ttk.Frame(attention_card.content, style="Surface.TFrame")
@@ -185,8 +187,9 @@ class DashboardView(ttk.Frame):
         if not values or not values[2]:
             show_warning("Selection Required", "Select a member in the Needs Attention list.", parent=self)
             return None
-        index = self.attention_table.tree.index(self.attention_table.tree.selection()[0])
-        return self._attention[index] if index < len(self._attention) else None
+        # Match by reason + member (not row position: the table can be re-sorted).
+        category, member_id = str(values[0]), str(values[2])
+        return next((i for i in self._attention if i.category == category and str(i.member_id) == member_id), None)
 
     def copy_reminder(self) -> Optional[str]:
         item = self.selected_attention()

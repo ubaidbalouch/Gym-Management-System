@@ -33,6 +33,7 @@ class Permission:
     ASSIGN_TRAINERS = "assign_trainers"  # sell / end personal training for a member
     MANAGE_CLASSES = "manage_classes"  # create/edit the class timetable
     ENROLL_CLASSES = "enroll_classes"  # view the timetable and enroll members
+    MANAGE_SETTINGS = "manage_settings"  # gym details, payment methods, fee types, backup/restore
 
 
 _RECEPTIONIST_PERMISSIONS = frozenset(
@@ -68,6 +69,7 @@ ROUTE_PERMISSIONS: dict[str, str] = {
     "reports": Permission.VIEW_REPORTS,
     "classes": Permission.ENROLL_CLASSES,
     "trainers": Permission.MANAGE_TRAINERS,
+    "settings": Permission.MANAGE_SETTINGS,
     "members": Permission.MANAGE_MEMBERS,
     "fees": Permission.VIEW_FEES,
     "payments": Permission.MANAGE_PAYMENTS,

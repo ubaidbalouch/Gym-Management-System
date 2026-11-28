@@ -6,7 +6,7 @@ from tkinter import ttk
 from typing import Callable, Optional
 
 from src.common.theme import AppTheme
-from src.common.utils import format_pkr, parse_positive_amount
+from src.common.utils import currency_code, format_pkr, parse_positive_amount
 from src.common.widgets import AppButton, AppDateField, AppDropdown, AppModalDialog, AppTextField
 from src.features.auth.auth_service import Session
 from src.features.auth.permissions import Permission
@@ -37,7 +37,7 @@ class AssignTrainerDialog(AppModalDialog):
         self.months_dropdown = AppDropdown(form, label="Months", options=MONTH_OPTIONS, initial_value="1", width=4,
                                            surface=False, on_select=lambda _v: self._update())
         self.months_dropdown.grid(row=1, column=1, sticky="ew", pady=(0, s.sm))
-        self.fee_field = AppTextField(form, label="Monthly Fee (PKR) *", placeholder="e.g. 5000", width=8,
+        self.fee_field = AppTextField(form, label=f"Monthly Fee ({currency_code()}) *", placeholder="e.g. 5000", width=8,
                                       surface=False, on_submit=self.save)
         self.fee_field.grid(row=2, column=0, sticky="ew", padx=(0, s.md))
         self.fee_field.entry.bind("<KeyRelease>", lambda _e: self._update(), add="+")

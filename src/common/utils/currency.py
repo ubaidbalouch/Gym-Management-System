@@ -1,20 +1,33 @@
 """PKR currency formatting and amount validation helpers."""
 
 
+_currency_code = "PKR"
+
+
+def set_currency_code(code: str) -> None:
+    """Change the currency label used by format_pkr / format_pkr_compact (from Settings)."""
+    global _currency_code
+    _currency_code = (code or "PKR").strip() or "PKR"
+
+
+def currency_code() -> str:
+    return _currency_code
+
+
 def format_pkr(amount: float | int | None) -> str:
-    """Format a numeric amount as PKR currency."""
+    """Format an amount with the configured currency code (PKR by default)."""
     value = float(amount or 0.0)
-    return f"PKR {value:,.2f}"
+    return f"{_currency_code} {value:,.2f}"
 
 
 def format_pkr_compact(amount: float | int | None) -> str:
     """Short PKR text for stat cards: 'PKR 25,000', 'PKR 1,250.50', 'PKR 1.25M'."""
     value = float(amount or 0.0)
     if abs(value) >= 1_000_000:
-        return f"PKR {value / 1_000_000:,.2f}M"
+        return f"{_currency_code} {value / 1_000_000:,.2f}M"
     if value == int(value):
-        return f"PKR {int(value):,}"
-    return f"PKR {value:,.2f}"
+        return f"{_currency_code} {int(value):,}"
+    return f"{_currency_code} {value:,.2f}"
 
 
 def parse_positive_amount(raw: str, field_name: str = "Amount") -> float:

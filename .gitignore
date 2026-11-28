@@ -21,3 +21,4 @@ gym.db
 *.db.backup-v*
 logs/
 receipts/
+backups/
