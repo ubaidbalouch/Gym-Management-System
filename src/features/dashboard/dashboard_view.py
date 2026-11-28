@@ -14,15 +14,18 @@ from src.common.widgets import (
     run_excel_export,
     status_row_tag,
 )
+from src.features.auth.auth_service import Session
+from src.features.auth.permissions import Permission
 from .dashboard_repository import DashboardRepository
 
 
 class DashboardView(ttk.Frame):
     """Displays gym financial KPIs, payment status breakdown, and report export."""
 
-    def __init__(self, parent, repository: DashboardRepository) -> None:
+    def __init__(self, parent, repository: DashboardRepository, session: Session) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.repository = repository
+        self.session = session
         self._build_ui()
         self.refresh_stats()
 
@@ -163,8 +166,12 @@ class DashboardView(ttk.Frame):
 
     def export_payments(self) -> None:
         """Prompt for destination and export payment report to Excel."""
+        self.session.require(Permission.EXPORT_REPORTS)
         run_excel_export(
             self.repository.export_payment_report,
             initial_filename="gym_payment_report.xlsx",
             parent=self,
+            on_success=lambda filename: self.session.audit(
+                "report.export", details=f"Payment report: {filename}"
+            ),
         )

@@ -17,16 +17,21 @@ from src.common.widgets import (
 )
 from src.features.fees.fee_repository import FeeRepository
 from src.features.fees.fee_service import summarize_fees
+from src.features.auth.auth_service import Session
+from src.features.auth.permissions import Permission
 from src.features.members.member_model import Member
 
 
 class MemberDetailsDialog(AppModalDialog):
     """Displays a member's details and full fee breakdown."""
 
-    def __init__(self, parent: tk.Misc, member: Member, fee_repo: FeeRepository) -> None:
+    def __init__(
+        self, parent: tk.Misc, member: Member, fee_repo: FeeRepository, session: Session
+    ) -> None:
         super().__init__(parent, title=f"Member Details - {member.name}", width=820, height=540)
         self.member = member
         self.fee_repo = fee_repo
+        self.session = session
         self._build_ui()
         self._load_fees()
         self.show_modal()
@@ -85,9 +90,10 @@ class MemberDetailsDialog(AppModalDialog):
         AppButton(actions, text="Close", variant="secondary", command=self.destroy).pack(
             side="right"
         )
-        AppButton(actions, text="Download Excel", variant="primary", command=self._export_excel).pack(
-            side="right", padx=(0, s.sm)
-        )
+        if self.session.can(Permission.EXPORT_REPORTS):
+            AppButton(actions, text="Download Excel", variant="primary", command=self._export_excel).pack(
+                side="right", padx=(0, s.sm)
+            )
 
     def _load_fees(self) -> None:
         fees = self.fee_repo.get_member_fees(self.member.member_id)
@@ -114,9 +120,13 @@ class MemberDetailsDialog(AppModalDialog):
         self.fees_table.set_rows(rows, tag_fn=lambda r, i: status_row_tag(str(r[5]), i))
 
     def _export_excel(self) -> None:
+        self.session.require(Permission.EXPORT_REPORTS)
         member_id = self.member.member_id
         run_excel_export(
             lambda filename: self.fee_repo.export_member_fees_excel(member_id, filename),
             initial_filename=f"member_{member_id}_details.xlsx",
             parent=self,
+            on_success=lambda filename: self.session.audit(
+                "report.export", details=f"Member #{member_id} details: {filename}"
+            ),
         )

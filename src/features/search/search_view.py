@@ -17,16 +17,21 @@ from src.common.widgets import (
     status_row_tag,
 )
 from src.features.fees.fee_repository import FeeRepository
+from src.features.auth.auth_service import Session
+from src.features.auth.permissions import Permission
 from .search_repository import SearchRepository
 
 
 class SearchView(ttk.Frame):
     """Search members by ID, name, or phone and inspect/export their fee history."""
 
-    def __init__(self, parent, search_repo: SearchRepository, fee_repo: FeeRepository) -> None:
+    def __init__(
+        self, parent, search_repo: SearchRepository, fee_repo: FeeRepository, session: Session
+    ) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.search_repo = search_repo
         self.fee_repo = fee_repo
+        self.session = session
         self._selected_member_id: Optional[int] = None
         self._build_ui()
         self.search_members()
@@ -59,7 +64,6 @@ class SearchView(ttk.Frame):
             title="Matching Members",
             subtitle="Select or double-click a member to load their full fee history below",
         )
-        results_card.pack(fill="both", expand=True, pady=(0, s.md))
 
         self.results_table = AppTable(
             results_card.content,
@@ -79,7 +83,10 @@ class SearchView(ttk.Frame):
         self.results_table.pack(fill="both", expand=True)
 
         history_card = AppCard(self, title="Selected Member Fee History")
-        history_card.pack(fill="both", expand=True)
+        # Pin the history card to the bottom first, so on short windows the results
+        # table above shrinks rather than pushing this card off-screen.
+        history_card.pack(side="bottom", fill="both", expand=True)
+        results_card.pack(fill="both", expand=True, pady=(0, s.md))
 
         meta_bar = ttk.Frame(history_card.content, style="Surface.TFrame")
         meta_bar.pack(fill="x", pady=(0, s.sm))
@@ -92,13 +99,14 @@ class SearchView(ttk.Frame):
         self.selected_status_chip = StatusChip(meta_bar, "No Fees")
         self.selected_status_chip.pack(side="left")
 
-        AppButton(
-            meta_bar,
-            text="Export Member Report",
-            variant="primary",
-            pill=True,
-            command=self.export_member_report,
-        ).pack(side="right")
+        if self.session.can(Permission.EXPORT_REPORTS):
+            AppButton(
+                meta_bar,
+                text="Export Member Report",
+                variant="primary",
+                pill=True,
+                command=self.export_member_report,
+            ).pack(side="right")
 
         self.history_table = AppTable(
             history_card.content,
@@ -166,6 +174,7 @@ class SearchView(ttk.Frame):
 
     def export_member_report(self) -> None:
         """Export the selected member's fee details to Excel."""
+        self.session.require(Permission.EXPORT_REPORTS)
         if self._selected_member_id is None:
             show_warning("Selection Required", "Please select a member first!", parent=self)
             return
@@ -174,4 +183,7 @@ class SearchView(ttk.Frame):
             lambda filename: self.fee_repo.export_member_fees_excel(member_id, filename),
             initial_filename=f"member_{member_id}_report.xlsx",
             parent=self,
+            on_success=lambda filename: self.session.audit(
+                "report.export", details=f"Member #{member_id} report: {filename}"
+            ),
         )

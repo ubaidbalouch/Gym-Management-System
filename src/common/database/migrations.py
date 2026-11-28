@@ -220,9 +220,44 @@ def _migration_2_constraints(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX idx_members_phone ON members(phone)")
 
 
+def _migration_3_users_and_audit_log(conn: sqlite3.Connection) -> None:
+    """Add staff accounts with roles and an append-only audit log."""
+    conn.execute(
+        """
+        CREATE TABLE users (
+            user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE COLLATE NOCASE
+                CHECK (length(trim(username)) >= 3),
+            full_name TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('Admin', 'Receptionist')),
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+            created_at TEXT NOT NULL,
+            last_login_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE audit_log (
+            log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+            username TEXT NOT NULL DEFAULT '',
+            action TEXT NOT NULL,
+            entity TEXT NOT NULL DEFAULT '',
+            entity_id INTEGER,
+            details TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute("CREATE INDEX idx_audit_log_created ON audit_log(created_at)")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migration_1_legacy_baseline,
     _migration_2_constraints,
+    _migration_3_users_and_audit_log,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

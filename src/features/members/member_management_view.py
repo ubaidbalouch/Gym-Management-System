@@ -17,6 +17,8 @@ from src.common.widgets import (
     show_warning,
 )
 from src.features.fees.fee_repository import FeeRepository
+from src.features.auth.auth_service import Session
+from src.features.auth.permissions import Permission
 from .member_details_dialog import MemberDetailsDialog
 from .member_repository import MemberRepository
 
@@ -29,11 +31,13 @@ class MemberManagementView(ttk.Frame):
         parent,
         member_repo: MemberRepository,
         fee_repo: FeeRepository,
+        session: Session,
         on_data_changed: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.member_repo = member_repo
         self.fee_repo = fee_repo
+        self.session = session
         self.on_data_changed = on_data_changed
         self._build_ui()
         self.refresh_members_list()
@@ -89,9 +93,10 @@ class MemberManagementView(ttk.Frame):
         AppButton(btn_row, text="Reset Form", variant="ghost", pill=True, command=self.reset_form_fields).pack(
             side="left"
         )
-        AppButton(btn_row, text="Clear All Data", variant="danger", pill=True, command=self.clear_all_data).pack(
-            side="right"
-        )
+        if self.session.can(Permission.CLEAR_ALL_DATA):
+            AppButton(
+                btn_row, text="Clear All Data", variant="danger", pill=True, command=self.clear_all_data
+            ).pack(side="right")
 
         list_card = AppCard(
             self,
@@ -111,19 +116,22 @@ class MemberManagementView(ttk.Frame):
             height=12,
             on_double_click=lambda _v: self.open_selected_details(),
         )
-        self.members_table.pack(fill="both", expand=True, pady=(0, s.md))
-
+        # Pack the button row first (at the bottom) so the table shrinks instead of hiding it.
         actions_row = ttk.Frame(list_card.content, style="Surface.TFrame")
-        actions_row.pack(fill="x")
+        actions_row.pack(side="bottom", fill="x")
+        self.members_table.pack(fill="both", expand=True, pady=(0, s.md))
         AppButton(
             actions_row, text="View Details", variant="primary", pill=True, command=self.open_selected_details
         ).pack(side="left", padx=(0, s.sm))
         AppButton(
             actions_row, text="Edit Selected", variant="outline", pill=True, command=self.edit_selected
         ).pack(side="left", padx=(0, s.sm))
-        AppButton(
-            actions_row, text="Delete Selected", variant="danger", pill=True, command=self.delete_selected
-        ).pack(side="left")
+        self.delete_button: Optional[AppButton] = None
+        if self.session.can(Permission.DELETE_MEMBERS):
+            self.delete_button = AppButton(
+                actions_row, text="Delete Selected", variant="danger", pill=True, command=self.delete_selected
+            )
+            self.delete_button.pack(side="left")
 
     def _submit_form(self) -> None:
         if self.member_id_field.get().strip():
@@ -161,7 +169,8 @@ class MemberManagementView(ttk.Frame):
             return
 
         phone = self.phone_field.get().strip()
-        self.member_repo.create(name, phone)
+        member_id = self.member_repo.create(name, phone)
+        self.session.audit("member.create", "member", member_id, name)
         self.reset_form_fields()
         self.refresh_members_list()
         self._notify_changed()
@@ -204,6 +213,7 @@ class MemberManagementView(ttk.Frame):
             return
 
         if self.member_repo.update(member_id, name, self.phone_field.get().strip()):
+            self.session.audit("member.update", "member", member_id, name)
             self.reset_form_fields()
             self.refresh_members_list()
             self._notify_changed()
@@ -212,6 +222,7 @@ class MemberManagementView(ttk.Frame):
 
     def delete_selected(self) -> None:
         """Delete the selected member and all associated fees/payments."""
+        self.session.require(Permission.DELETE_MEMBERS)
         selected = self.members_table.get_selected_values()
         if not selected:
             show_warning("Selection Required", "Please select a member to delete!", parent=self)
@@ -228,6 +239,7 @@ class MemberManagementView(ttk.Frame):
             return
 
         if self.member_repo.delete(member_id):
+            self.session.audit("member.delete", "member", member_id, member_name)
             self.reset_form_fields()
             self.refresh_members_list()
             self._notify_changed()
@@ -236,6 +248,7 @@ class MemberManagementView(ttk.Frame):
 
     def clear_all_data(self) -> None:
         """Permanently wipe all members, fees, and payments after double confirmation."""
+        self.session.require(Permission.CLEAR_ALL_DATA)
         members = self.member_repo.get_all()
         if not members:
             show_info("Info", "No members to delete. Database is already empty.", parent=self)
@@ -260,6 +273,7 @@ class MemberManagementView(ttk.Frame):
             return
 
         self.member_repo.delete_all()
+        self.session.audit("member.clear_all", details=f"{count} member(s) removed")
         self.reset_form_fields()
         self.refresh_members_list()
         self._notify_changed()
@@ -277,4 +291,4 @@ class MemberManagementView(ttk.Frame):
             show_error("Not Found", f"Member ID {selected[0]} not found.", parent=self)
             return
 
-        MemberDetailsDialog(self, member, self.fee_repo)
+        MemberDetailsDialog(self, member, self.fee_repo, self.session)

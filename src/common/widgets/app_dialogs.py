@@ -77,13 +77,19 @@ def run_excel_export(
     export_fn: Callable[[str], tuple[bool, str]],
     initial_filename: str = "",
     parent: Optional[tk.Misc] = None,
+    on_success: Optional[Callable[[str], None]] = None,
 ) -> None:
-    """Ask for an .xlsx destination, run ``export_fn(filename)`` and report the result."""
+    """Ask for an .xlsx destination, run ``export_fn(filename)`` and report the result.
+
+    ``on_success(filename)`` runs after a successful export (e.g. to write the audit log).
+    """
     filename = ask_save_excel(initial_filename=initial_filename, parent=parent)
     if not filename:
         return
     ok, msg = export_fn(filename)
     if ok:
+        if on_success:
+            on_success(filename)
         show_info("Export Complete", msg, parent=parent)
     else:
         show_error("Export Failed", msg, parent=parent)

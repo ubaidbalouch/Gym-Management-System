@@ -254,6 +254,12 @@ class AppTheme:
             font=t.caption,
         )
         style.configure(
+            "PageError.TLabel",
+            background=c.background,
+            foreground=c.danger_text,
+            font=t.caption,
+        )
+        style.configure(
             "StatusOk.TLabel",
             background=c.sidebar_bg,
             foreground=c.success_text,

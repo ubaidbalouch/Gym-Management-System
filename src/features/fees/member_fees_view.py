@@ -13,6 +13,8 @@ from src.common.widgets import (
     run_excel_export,
     status_row_tag,
 )
+from src.features.auth.auth_service import Session
+from src.features.auth.permissions import Permission
 from .fee_repository import FeeRepository
 from .fee_service import FEE_FILTER_OPTIONS
 
@@ -22,9 +24,10 @@ class MemberFeesView(ttk.Frame):
 
     FILTER_OPTIONS = FEE_FILTER_OPTIONS
 
-    def __init__(self, parent, fee_repo: FeeRepository) -> None:
+    def __init__(self, parent, fee_repo: FeeRepository, session: Session) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.fee_repo = fee_repo
+        self.session = session
         self._build_ui()
         self.refresh_fees_list()
 
@@ -50,12 +53,13 @@ class MemberFeesView(ttk.Frame):
         )
         self.filter_chips.pack(side="left")
 
-        AppButton(
-            filter_bar, text="Export to Excel", variant="primary", pill=True, command=self.export_fees
-        ).pack(side="right")
+        if self.session.can(Permission.EXPORT_REPORTS):
+            AppButton(
+                filter_bar, text="Export to Excel", variant="primary", pill=True, command=self.export_fees
+            ).pack(side="right", padx=(s.sm, 0))
         AppButton(
             filter_bar, text="Refresh", variant="outline", pill=True, command=self.refresh_fees_list
-        ).pack(side="right", padx=(0, s.sm))
+        ).pack(side="right")
 
         self.fees_table = AppTable(
             card.content,
@@ -101,6 +105,12 @@ class MemberFeesView(ttk.Frame):
 
     def export_fees(self) -> None:
         """Export all fees to an Excel workbook."""
+        self.session.require(Permission.EXPORT_REPORTS)
         run_excel_export(
-            self.fee_repo.export_all_fees_excel, initial_filename="member_fees.xlsx", parent=self
+            self.fee_repo.export_all_fees_excel,
+            initial_filename="member_fees.xlsx",
+            parent=self,
+            on_success=lambda filename: self.session.audit(
+                "report.export", details=f"All member fees: {filename}"
+            ),
         )

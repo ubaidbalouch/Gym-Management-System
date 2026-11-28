@@ -19,6 +19,7 @@ from src.common.widgets import (
     show_info,
     status_row_tag,
 )
+from src.features.auth.auth_service import Session
 from src.features.fees.fee_repository import FeeRepository
 from src.features.members.member_repository import MemberRepository
 from .payment_repository import PaymentRepository
@@ -103,12 +104,14 @@ class PaymentManagementView(ttk.Frame):
         member_repo: MemberRepository,
         fee_repo: FeeRepository,
         payment_repo: PaymentRepository,
+        session: Session,
         on_data_changed: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.member_repo = member_repo
         self.fee_repo = fee_repo
         self.payment_repo = payment_repo
+        self.session = session
         self.on_data_changed = on_data_changed
         self._build_ui()
         self.populate_dropdowns()
@@ -274,6 +277,9 @@ class PaymentManagementView(ttk.Frame):
             show_error("Error", f"Failed to assign fee:\n{exc}", parent=self)
             return
 
+        self.session.audit(
+            "fee.assign", "fee", fee_id, f"Member #{member_id}: {fee_type_val} {format_pkr(amount)}"
+        )
         self.assign_amount_field.clear()
         self.assigned_date_field.clear()
         self.assign_notes_field.clear()
@@ -325,6 +331,12 @@ class PaymentManagementView(ttk.Frame):
             show_error("Database Error", f"Failed to record payment:\n{exc}", parent=self)
             return
 
+        self.session.audit(
+            "payment.record",
+            "fee",
+            fee_id,
+            f"{format_pkr(amount)} via {self.payment_method_dropdown.get() or 'Cash'} → {new_status}",
+        )
         self.payment_fee_id_field.clear()
         self.payment_amount_field.clear()
         self.payment_date_field.clear()

@@ -1,0 +1,67 @@
+"""Roles, permissions and which app routes each permission unlocks."""
+
+ROLE_ADMIN = "Admin"
+ROLE_RECEPTIONIST = "Receptionist"
+ROLES: tuple[str, ...] = (ROLE_ADMIN, ROLE_RECEPTIONIST)
+
+
+class Permission:
+    """Permission names. Plain strings so they are easy to log and compare."""
+
+    VIEW_DASHBOARD = "view_dashboard"
+    MANAGE_MEMBERS = "manage_members"
+    DELETE_MEMBERS = "delete_members"
+    CLEAR_ALL_DATA = "clear_all_data"
+    VIEW_FEES = "view_fees"
+    MANAGE_PAYMENTS = "manage_payments"
+    VIEW_PAYMENT_HISTORY = "view_payment_history"
+    SEARCH_MEMBERS = "search_members"
+    EXPORT_REPORTS = "export_reports"
+    MANAGE_USERS = "manage_users"
+    VIEW_AUDIT_LOG = "view_audit_log"
+    VIEW_HELP = "view_help"
+
+
+_RECEPTIONIST_PERMISSIONS = frozenset(
+    {
+        Permission.MANAGE_MEMBERS,
+        Permission.VIEW_FEES,
+        Permission.MANAGE_PAYMENTS,
+        Permission.VIEW_PAYMENT_HISTORY,
+        Permission.SEARCH_MEMBERS,
+        Permission.VIEW_HELP,
+    }
+)
+
+_ALL_PERMISSIONS = frozenset(
+    value for name, value in vars(Permission).items() if not name.startswith("_")
+)
+
+ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
+    ROLE_ADMIN: _ALL_PERMISSIONS,
+    ROLE_RECEPTIONIST: _RECEPTIONIST_PERMISSIONS,
+}
+
+# Permission required to open each sidebar route.
+ROUTE_PERMISSIONS: dict[str, str] = {
+    "dashboard": Permission.VIEW_DASHBOARD,
+    "members": Permission.MANAGE_MEMBERS,
+    "fees": Permission.VIEW_FEES,
+    "payments": Permission.MANAGE_PAYMENTS,
+    "history": Permission.VIEW_PAYMENT_HISTORY,
+    "search": Permission.SEARCH_MEMBERS,
+    "users": Permission.MANAGE_USERS,
+    "activity": Permission.VIEW_AUDIT_LOG,
+    "help": Permission.VIEW_HELP,
+}
+
+
+def has_permission(role: str, permission: str) -> bool:
+    """Return True if the role grants the permission (unknown roles grant nothing)."""
+    return permission in ROLE_PERMISSIONS.get(role, frozenset())
+
+
+def can_open_route(role: str, route_key: str) -> bool:
+    """Return True if the role may open the given sidebar route."""
+    permission = ROUTE_PERMISSIONS.get(route_key)
+    return permission is not None and has_permission(role, permission)
