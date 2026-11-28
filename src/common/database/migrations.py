@@ -21,7 +21,12 @@ DEFAULT_FEE_TYPES = (
     "Admission Fee",
     "Personal Training",
     "Supplement Fee",
+    "Membership Fee",
 )
+
+# Fee type used for plan subscriptions and renewals.
+MEMBERSHIP_FEE_TYPE = "Membership Fee"
+ADMISSION_FEE_TYPE = "Admission Fee"
 
 FEE_STATUSES = ("Pending", "Partial", "Paid")
 
@@ -254,10 +259,74 @@ def _migration_3_users_and_audit_log(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX idx_audit_log_created ON audit_log(created_at)")
 
 
+MEMBERSHIP_STATUSES = ("Active", "Frozen", "Expired", "Cancelled")
+
+
+def _migration_4_profiles_plans_memberships(conn: sqlite3.Connection) -> None:
+    """Richer member profiles, fee due dates, membership plans and memberships."""
+    for column in (
+        "gender TEXT NOT NULL DEFAULT ''",
+        "date_of_birth TEXT",
+        "cnic TEXT NOT NULL DEFAULT ''",
+        "email TEXT NOT NULL DEFAULT ''",
+        "address TEXT NOT NULL DEFAULT ''",
+        "emergency_contact TEXT NOT NULL DEFAULT ''",
+        "notes TEXT NOT NULL DEFAULT ''",
+    ):
+        conn.execute(f"ALTER TABLE members ADD COLUMN {column}")
+
+    # Existing fees were due on the day they were assigned.
+    conn.execute("ALTER TABLE member_fees ADD COLUMN due_date TEXT")
+    conn.execute("UPDATE member_fees SET due_date = created_date")
+    conn.execute("CREATE INDEX idx_member_fees_due ON member_fees(due_date)")
+
+    conn.execute(
+        """
+        CREATE TABLE plans (
+            plan_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(trim(name)) > 0),
+            duration_value INTEGER NOT NULL CHECK (duration_value > 0),
+            duration_unit TEXT NOT NULL CHECK (duration_unit IN ('days', 'months')),
+            price REAL NOT NULL CHECK (price > 0),
+            admission_fee REAL NOT NULL DEFAULT 0 CHECK (admission_fee >= 0),
+            description TEXT NOT NULL DEFAULT '',
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    status_list = ", ".join(f"'{s}'" for s in MEMBERSHIP_STATUSES)
+    conn.execute(
+        f"""
+        CREATE TABLE memberships (
+            membership_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id INTEGER NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+            plan_id INTEGER NOT NULL REFERENCES plans(plan_id) ON DELETE RESTRICT,
+            plan_name TEXT NOT NULL,
+            start_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            list_price REAL NOT NULL CHECK (list_price >= 0),
+            discount REAL NOT NULL DEFAULT 0 CHECK (discount >= 0),
+            status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ({status_list})),
+            frozen_on TEXT,
+            frozen_days INTEGER NOT NULL DEFAULT 0 CHECK (frozen_days >= 0),
+            fee_id INTEGER REFERENCES member_fees(fee_id) ON DELETE SET NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            CHECK (end_date >= start_date),
+            CHECK (discount <= list_price)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX idx_memberships_member ON memberships(member_id)")
+    conn.execute("CREATE INDEX idx_memberships_status_end ON memberships(status, end_date)")
+
+
 MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migration_1_legacy_baseline,
     _migration_2_constraints,
     _migration_3_users_and_audit_log,
+    _migration_4_profiles_plans_memberships,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

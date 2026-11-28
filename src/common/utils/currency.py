@@ -7,6 +7,16 @@ def format_pkr(amount: float | int | None) -> str:
     return f"PKR {value:,.2f}"
 
 
+def format_pkr_compact(amount: float | int | None) -> str:
+    """Short PKR text for stat cards: 'PKR 25,000', 'PKR 1,250.50', 'PKR 1.25M'."""
+    value = float(amount or 0.0)
+    if abs(value) >= 1_000_000:
+        return f"PKR {value / 1_000_000:,.2f}M"
+    if value == int(value):
+        return f"PKR {int(value):,}"
+    return f"PKR {value:,.2f}"
+
+
 def parse_positive_amount(raw: str, field_name: str = "Amount") -> float:
     """Parse a positive float from user input, raising ValueError with context."""
     cleaned = raw.strip()
@@ -19,3 +29,17 @@ def parse_positive_amount(raw: str, field_name: str = "Amount") -> float:
     if value <= 0:
         raise ValueError(f"{field_name} must be greater than 0!")
     return value
+
+
+def parse_optional_amount(raw: str, field_name: str = "Amount") -> float:
+    """Parse an optional non-negative amount (blank = 0), allowing thousands commas."""
+    cleaned = raw.strip().replace(",", "")
+    if not cleaned:
+        return 0.0
+    try:
+        value = float(cleaned)
+    except ValueError as exc:
+        raise ValueError(f"{field_name} must be a number.") from exc
+    if value < 0:
+        raise ValueError(f"{field_name} cannot be negative.")
+    return round(value, 2)

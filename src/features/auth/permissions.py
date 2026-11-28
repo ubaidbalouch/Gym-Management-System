@@ -20,6 +20,9 @@ class Permission:
     MANAGE_USERS = "manage_users"
     VIEW_AUDIT_LOG = "view_audit_log"
     VIEW_HELP = "view_help"
+    MANAGE_MEMBERSHIPS = "manage_memberships"  # add/renew/freeze plans for a member
+    CANCEL_MEMBERSHIPS = "cancel_memberships"
+    MANAGE_PLANS = "manage_plans"  # create/edit the plan catalogue
 
 
 _RECEPTIONIST_PERMISSIONS = frozenset(
@@ -30,6 +33,7 @@ _RECEPTIONIST_PERMISSIONS = frozenset(
         Permission.VIEW_PAYMENT_HISTORY,
         Permission.SEARCH_MEMBERS,
         Permission.VIEW_HELP,
+        Permission.MANAGE_MEMBERSHIPS,
     }
 )
 
@@ -50,6 +54,7 @@ ROUTE_PERMISSIONS: dict[str, str] = {
     "payments": Permission.MANAGE_PAYMENTS,
     "history": Permission.VIEW_PAYMENT_HISTORY,
     "search": Permission.SEARCH_MEMBERS,
+    "plans": Permission.MANAGE_PLANS,
     "users": Permission.MANAGE_USERS,
     "activity": Permission.VIEW_AUDIT_LOG,
     "help": Permission.VIEW_HELP,

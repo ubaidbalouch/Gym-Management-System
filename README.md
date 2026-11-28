@@ -12,9 +12,18 @@ A desktop **Gym Management Software** built with **Python**, **Tkinter**, and **
 - **Users** (Admin): add staff, change roles, deactivate/reactivate accounts and reset passwords. The last active Admin cannot be demoted or deactivated, and you cannot deactivate yourself.
 - **Activity Log** (Admin): who did what and when — sign-ins (including failed ones), member changes, fee assignments, payments, exports and account changes.
 - **Security**: passwords are stored as salted PBKDF2-SHA256 hashes; 5 wrong passwords lock that username for 60 seconds. Anyone can change their own password from the top bar.
-- **Dashboard**: Real-time KPI cards (total members, pending/partial fee count, total billed, collected, and outstanding PKR balances), status summary pills, payment breakdown table, and Excel report export.
-- **Member Management**: Register, update, inspect, and delete members with cascading cleanup of assigned fees and payment records, plus a detailed member profile & fee breakdown dialog.
-- **Member Fees**: View all assigned fees with segmented status pill filters (`All`, `Paid`, `Partial`, `Pending`) and Excel export.
+- **Dashboard**: KPI cards (active members, expiring within 7 days, overdue amount, collected, total members, open fees, billed, outstanding) and a **Needs Attention** list of overdue fees, plans ending soon, and plans that ended in the last 30 days. Excel report export (Admin).
+- **Members**: searchable directory (name, phone, CNIC or ID) with status filters (Active, Expiring, Expired, Frozen, No Plan), plan, expiry date and days left. The **New Member** form captures the full profile — phone, gender, date of birth, CNIC, email, address, emergency contact, notes — with validation and duplicate-phone detection (`0300-1234567` and `+92 300 1234567` are the same number), and can start the first plan in the same step.
+- **Member details**: profile, membership status, membership history and fees with due dates. Actions: **Add / Renew Plan**, **Freeze / Unfreeze**, **Cancel** (Admin), **Edit Profile**.
+- **Plans** (Admin): plan catalogue with length in days or calendar months, price, admission fee and description. Plans can be deactivated but never deleted, so old memberships keep their history.
+- **Membership rules**:
+  - A plan runs from its start date to the day before the same date one period later (31 Jan + 1 month ends 27 Feb; month ends are clamped).
+  - Starting a plan creates a *Membership Fee* due on the start date; the first plan also adds the plan's *Admission Fee*. Discounts reduce the plan fee.
+  - **Renew** starts the day after the current plan ends (or today if it already expired).
+  - **Freeze** pauses the running plan; **Unfreeze** extends it — and any queued renewal — by the days frozen.
+  - **Cancel** removes the plan's fee if nothing was paid; paid fees are kept.
+  - Plans past their end date are marked *Expired* automatically when the app opens and when lists refresh.
+- **Member Fees**: all fees with due dates and filters (`All`, `Paid`, `Partial`, `Pending`, `Overdue`). A fee is **Overdue** when it is not fully paid and its due date has passed. Excel export (Admin).
 - **Payments (PKR)**: Assign fee categories (`Monthly Fee`, `Admission Fee`, `Personal Training`, `Supplement Fee`) and record partial or full payments via `Cash`, `Card`, `Bank Transfer`, `Jazz Cash`, or `Easy Paisa` with automatic status transitions (`Pending` → `Partial` → `Paid`). Payments larger than the remaining balance are rejected.
 - **Payment History**: Every individual payment transaction (date, member, fee, amount, method), newest first, with a payment-method filter and running total.
 - **Search & Reports**: Search members by Member ID, name, or phone, inspect comprehensive fee summaries, and export individual member reports to `.xlsx`.
@@ -36,6 +45,8 @@ Gym-Management-System/
 │   ├── test_repositories.py
 │   ├── test_auth.py
 │   ├── test_auth_ui.py
+│   ├── test_memberships.py
+│   ├── test_membership_ui.py
 │   ├── test_migrations.py
 │   ├── test_services_and_utils.py
 │   ├── test_theme_and_widgets.py
@@ -69,7 +80,10 @@ Gym-Management-System/
         │                               # user_repository.py (users + audit log), login_window.py, users_view.py,
         │                               # activity_log_view.py, password_dialog.py
         ├── dashboard/                  # dashboard_repository.py, dashboard_view.py
-        ├── members/                    # member_model.py, member_repository.py, member_management_view.py, member_details_dialog.py
+        ├── members/                    # member_model.py, member_validation.py, member_repository.py, member_management_view.py,
+        │                               # member_form_dialog.py, member_details_dialog.py
+        ├── plans/                      # plan_repository.py (Plan, validation, repository), plans_view.py
+        ├── memberships/                # membership_service.py (subscribe/renew/freeze/cancel/expiry/status), subscribe_dialog.py
         ├── fees/                       # fee_model.py, fee_repository.py, fee_service.py (status rules), member_fees_view.py
         ├── payments/                   # payment_model.py, payment_repository.py, payment_management_view.py, payment_history_view.py
         ├── search/                     # search_repository.py, search_view.py

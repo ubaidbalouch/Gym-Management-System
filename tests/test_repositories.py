@@ -35,7 +35,7 @@ class TestRepositories(unittest.TestCase):
         names = [ft.fee_name for ft in types]
         self.assertEqual(
             names,
-            ["Monthly Fee", "Admission Fee", "Personal Training", "Supplement Fee"],
+            ["Monthly Fee", "Admission Fee", "Personal Training", "Supplement Fee", "Membership Fee"],
         )
 
     def test_member_crud_and_cascading_delete(self) -> None:

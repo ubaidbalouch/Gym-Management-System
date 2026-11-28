@@ -145,10 +145,14 @@ class PaymentManagementView(ttk.Frame):
         )
         self.assign_amount_field.pack(fill="x", pady=(0, s.md))
 
-        self.assigned_date_field = AppDateField(
-            assign_card.content, label="Assigned Date (DD-MM-YYYY)"
-        )
-        self.assigned_date_field.pack(fill="x", pady=(0, s.md))
+        dates_row = ttk.Frame(assign_card.content, style="Surface.TFrame")
+        dates_row.pack(fill="x", pady=(0, s.md))
+        self.assigned_date_field = AppDateField(dates_row, label="Assigned Date")
+        self.assigned_date_field.grid(row=0, column=0, sticky="ew", padx=(0, s.md))
+        self.due_date_field = AppDateField(dates_row, label="Due Date (blank = assigned)")
+        self.due_date_field.grid(row=0, column=1, sticky="ew")
+        dates_row.columnconfigure(0, weight=1, uniform="fee_dates")
+        dates_row.columnconfigure(1, weight=1, uniform="fee_dates")
 
         self.assign_notes_field = AppTextField(
             assign_card.content, label="Notes", placeholder="Optional fee notes"
@@ -250,6 +254,9 @@ class PaymentManagementView(ttk.Frame):
         if not self.assigned_date_field.is_valid_or_empty():
             self.assigned_date_field.set_error("Use DD-MM-YYYY format.")
             has_error = True
+        if not self.due_date_field.is_valid_or_empty():
+            self.due_date_field.set_error("Use DD-MM-YYYY format.")
+            has_error = True
         if has_error:
             return
 
@@ -269,6 +276,7 @@ class PaymentManagementView(ttk.Frame):
                 amount=amount,
                 assigned_date=self.assigned_date_field.get_iso(),
                 notes=self.assign_notes_field.get(),
+                due_date=self.due_date_field.get_iso(),
             )
         except ValueError as exc:
             self.assign_amount_field.set_error(str(exc))
@@ -282,6 +290,7 @@ class PaymentManagementView(ttk.Frame):
         )
         self.assign_amount_field.clear()
         self.assigned_date_field.clear()
+        self.due_date_field.clear()
         self.assign_notes_field.clear()
         self._notify_changed()
         show_info(

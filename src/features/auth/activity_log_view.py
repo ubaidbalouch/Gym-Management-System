@@ -26,6 +26,14 @@ ACTION_LABELS = {
     "fee.assign": "Assigned fee",
     "payment.record": "Recorded payment",
     "report.export": "Exported report",
+    "membership.create": "Added / renewed plan",
+    "membership.freeze": "Froze membership",
+    "membership.unfreeze": "Unfroze membership",
+    "membership.cancel": "Cancelled membership",
+    "plan.create": "Added plan",
+    "plan.update": "Edited plan",
+    "plan.activate": "Activated plan",
+    "plan.deactivate": "Deactivated plan",
 }
 
 
@@ -92,6 +100,7 @@ class ActivityLogView(ttk.Frame):
         ]
         self.log_table.set_rows(
             rows,
-            tag_fn=lambda r, i: "pending" if r[2] in ("Failed sign-in", "Deleted member", "Cleared all data")
+            tag_fn=lambda r, i: "pending" if r[2] in ("Failed sign-in", "Deleted member", "Cleared all data",
+                                                 "Cancelled membership")
             else ("even" if i % 2 == 0 else "odd"),
         )

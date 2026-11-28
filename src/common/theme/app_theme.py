@@ -230,6 +230,12 @@ class AppTheme:
             font=t.h3,
         )
         style.configure(
+            "PageSection.TLabel",
+            background=c.background,
+            foreground=c.text_primary,
+            font=t.h3,
+        )
+        style.configure(
             "FieldLabel.TLabel",
             background=c.surface,
             foreground=c.text_secondary,

@@ -81,10 +81,12 @@ class TestAdminShell(AppTestCase):
         members = self.app.view("members")
         tree = members.members_table.tree
         tree.selection_set(tree.get_children()[0])
-        members.edit_selected()
-        self.assertEqual(members.phone_field.get(), "03000124703")
-        members.update_member()
-        self.assertEqual(self.app.member_repo.get_by_id(mid).phone, "03000124703")
+        dialog = members.edit_selected()
+        self.assertEqual(dialog.phone_field.get(), "03000124703")
+        dialog.email_field.set("sufyan@example.com")
+        self.assertEqual(dialog.save(), mid)
+        member = self.app.member_repo.get_by_id(mid)
+        self.assertEqual((member.phone, member.email), ("03000124703", "sufyan@example.com"))
 
         last = self.auth.audit_repo.get_recent(limit=1)[0]
         self.assertEqual((last.action, last.entity_id, last.username), ("member.update", mid, "owner"))
@@ -119,8 +121,9 @@ class TestReceptionistShell(AppTestCase):
 
     def test_receptionist_actions_are_attributed(self) -> None:
         members = self.app.view("members")
-        members.name_field.set("New Member")
-        members.add_member()
+        dialog = members.open_new_member_form()
+        dialog.name_field.set("New Member")
+        dialog.save()
         last = self.auth.audit_repo.get_recent(limit=1)[0]
         self.assertEqual((last.action, last.username), ("member.create", "desk"))
 

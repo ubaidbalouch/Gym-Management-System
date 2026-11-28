@@ -6,7 +6,7 @@ from typing import Callable, Optional
 
 from src.common.theme import AppTheme
 from .app_button import AppButton
-from .canvas_primitives import draw_rounded_rect
+from .canvas_primitives import draw_rounded_rect, field_box_width
 
 
 class AppTextField(ttk.Frame):
@@ -51,6 +51,7 @@ class AppTextField(ttk.Frame):
 
         self._box = tk.Canvas(
             input_row,
+            width=field_box_width(width),
             height=34,
             bg=self._canvas_bg,
             bd=0,

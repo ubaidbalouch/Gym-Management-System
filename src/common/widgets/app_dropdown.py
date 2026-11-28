@@ -5,7 +5,7 @@ from tkinter import ttk
 from typing import Callable, Optional, Sequence
 
 from src.common.theme import AppTheme
-from .canvas_primitives import draw_rounded_rect
+from .canvas_primitives import draw_rounded_rect, field_box_width
 
 
 class _DropdownSheet(tk.Toplevel):
@@ -252,6 +252,7 @@ class AppDropdown(ttk.Frame):
 
         self._box = tk.Canvas(
             self,
+            width=field_box_width(width),
             height=34,
             bg=self._canvas_bg,
             bd=0,

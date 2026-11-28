@@ -13,6 +13,7 @@ FEE_FILTER_OPTIONS: tuple[tuple[str, str], ...] = (
     ("Paid", "Paid"),
     ("Partial", "Partial"),
     ("Pending", "Pending"),
+    ("Overdue", "Overdue"),
 )
 
 

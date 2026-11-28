@@ -69,7 +69,13 @@ class TestMigrations(unittest.TestCase):
         self.assertEqual(get_schema_version(db), SCHEMA_VERSION)
         self.assertTrue(os.path.exists(f"{self.path}.backup-v0"))
         with db.session() as conn:
-            members = [tuple(r) for r in conn.execute("SELECT * FROM members ORDER BY member_id")]
+            members = [
+                tuple(r)
+                for r in conn.execute(
+                    "SELECT member_id, name, phone, registration_date FROM members ORDER BY member_id"
+                )
+            ]
+            due_dates = [r[0] for r in conn.execute("SELECT due_date FROM member_fees ORDER BY fee_id")]
             fees = [r["fee_id"] for r in conn.execute("SELECT fee_id FROM member_fees ORDER BY fee_id")]
             payments = [r["payment_id"] for r in conn.execute("SELECT payment_id FROM payments")]
             notes = conn.execute("SELECT notes FROM member_fees WHERE fee_id = 11").fetchone()[0]
@@ -80,9 +86,10 @@ class TestMigrations(unittest.TestCase):
             [(12, "sufyan", "03000124703", "2026-02-23"), (13, "aliyan", "4567878888", "2026-02-23")],
         )
         self.assertEqual(fees, [10, 11])  # orphan fee 99 dropped
+        self.assertEqual(due_dates, ["2026-02-23", "2026-02-23"])  # due date backfilled
         self.assertEqual(sorted(payments), [14, 15])  # orphan payment 98 dropped
         self.assertEqual(notes, "")  # NULL normalised
-        self.assertEqual(fee_types, 4)  # no duplicate seeding
+        self.assertEqual(fee_types, 5)  # 4 legacy + "Membership Fee", no duplicates
 
     def test_constraints_enforced(self) -> None:
         db = DatabaseConnection(self.path)

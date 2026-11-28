@@ -159,9 +159,22 @@ class AppTable(tk.Canvas):
         return values if any(values) else None
 
 
+_STATUS_TAGS = {
+    "paid": "paid",
+    "partial": "partial",
+    "pending": "pending",
+    "overdue": "pending",
+    # membership statuses
+    "active": "paid",
+    "expiring": "partial",
+    "expired": "pending",
+    "cancelled": "pending",
+}
+
+
 def status_row_tag(status: str, row_index: int) -> str:
-    """Return a semantic row tag for Paid/Partial/Pending, falling back to subtle striping."""
-    normalized = (status or "").strip().lower()
-    if normalized in ("paid", "partial", "pending"):
-        return normalized
+    """Colour a row by payment or membership status (green/amber/red), else subtle striping."""
+    tag = _STATUS_TAGS.get((status or "").strip().lower())
+    if tag:
+        return tag
     return "even" if row_index % 2 == 0 else "odd"

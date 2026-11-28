@@ -2,6 +2,9 @@
 
 import math
 import tkinter as tk
+from tkinter import font as tkfont
+
+from src.common.theme import AppTheme
 
 
 def _rounded_rect_points(
@@ -128,3 +131,12 @@ def resolve_parent_bg(widget: tk.Misc, fallback: str) -> str:
     except tk.TclError:
         pass
     return fallback
+
+
+def field_box_width(char_width: int) -> int:
+    """Natural pixel width for an input box sized for ``char_width`` characters.
+
+    tk.Canvas otherwise requests ~10cm regardless of content, making every form
+    far wider than needed; layouts can still stretch the box with fill="x".
+    """
+    return tkfont.Font(font=AppTheme.typography.body).measure("0") * max(4, char_width) + 24

@@ -1,10 +1,11 @@
 """SQLite repository for dashboard KPIs and payment breakdown statistics."""
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Optional
 
 from src.common.database import DatabaseConnection
-from src.features.fees.fee_repository import FeeRepository
+from src.features.fees.fee_repository import OVERDUE_CONDITION, FeeRepository
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,8 @@ class DashboardStats:
     total_paid: float
     total_pending: float
     status_breakdown: dict[str, int]
+    overdue_count: int = 0
+    overdue_amount: float = 0.0
 
 
 class DashboardRepository:
@@ -26,7 +29,7 @@ class DashboardRepository:
         self.db = db
         self.fee_repo = fee_repo or FeeRepository(db)
 
-    def get_stats(self) -> DashboardStats:
+    def get_stats(self, today: Optional[date] = None) -> DashboardStats:
         """Compute member count, pending fee count, PKR totals, and status counts."""
         with self.db.session() as conn:
             total_members = int(conn.execute("SELECT COUNT(*) FROM members").fetchone()[0] or 0)
@@ -51,6 +54,11 @@ class DashboardRepository:
                 """
             ).fetchall()
             breakdown = {str(row["status"]): int(row["cnt"]) for row in breakdown_rows}
+            overdue = conn.execute(
+                f"SELECT COUNT(*), COALESCE(SUM(mf.total_amount - mf.paid_amount), 0) "
+                f"FROM member_fees mf WHERE {OVERDUE_CONDITION}",
+                ((today or date.today()).isoformat(),),
+            ).fetchone()
 
         return DashboardStats(
             total_members=total_members,
@@ -59,6 +67,8 @@ class DashboardRepository:
             total_paid=total_paid,
             total_pending=max(0.0, total_fees - total_paid),
             status_breakdown=breakdown,
+            overdue_count=int(overdue[0] or 0),
+            overdue_amount=float(overdue[1] or 0.0),
         )
 
     def export_payment_report(self, filename: str) -> tuple[bool, str]:

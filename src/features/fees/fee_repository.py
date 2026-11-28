@@ -1,6 +1,7 @@
 """SQLite repository for fee types, fee assignment, and fee queries."""
 
 from datetime import date
+import sqlite3
 from typing import Optional
 
 from src.common.database import DatabaseConnection
@@ -25,6 +26,7 @@ _BASE_FEE_SELECT = f"""
         COALESCE(mf.paid_amount, 0) AS paid_amount,
         COALESCE(mf.payment_status, 'Pending') AS payment_status,
         mf.created_date,
+        mf.due_date,
         mf.last_payment_date,
         mf.notes,
         {LAST_PAYMENT_METHOD_SQL} AS last_payment_method
@@ -32,6 +34,47 @@ _BASE_FEE_SELECT = f"""
     LEFT JOIN fee_types ft ON mf.fee_type_id = ft.fee_type_id
     LEFT JOIN members m ON mf.member_id = m.member_id
 """
+
+
+# A fee is overdue when it is not fully paid and its due date has passed.
+OVERDUE_CONDITION = "mf.payment_status <> 'Paid' AND mf.due_date IS NOT NULL AND mf.due_date < ?"
+
+
+def insert_fee(
+    conn: sqlite3.Connection,
+    member_id: int,
+    fee_type_id: int,
+    amount: float,
+    assigned_date: Optional[str] = None,
+    notes: str = "",
+    due_date: Optional[str] = None,
+) -> int:
+    """Insert a Pending fee inside an existing transaction and return its fee_id."""
+    if amount <= 0:
+        raise ValueError("Amount must be greater than 0!")
+    if not conn.execute("SELECT 1 FROM members WHERE member_id = ?", (member_id,)).fetchone():
+        raise ValueError(f"Member ID {member_id} does not exist!")
+    if not conn.execute("SELECT 1 FROM fee_types WHERE fee_type_id = ?", (fee_type_id,)).fetchone():
+        raise ValueError(f"Fee Type ID {fee_type_id} does not exist!")
+
+    assigned = assigned_date or date.today().isoformat()
+    cursor = conn.execute(
+        """
+        INSERT INTO member_fees
+            (member_id, fee_type_id, total_amount, paid_amount, payment_status,
+             created_date, notes, due_date)
+        VALUES (?, ?, ?, 0, 'Pending', ?, ?, ?)
+        """,
+        (member_id, fee_type_id, float(amount), assigned, notes.strip(), due_date or assigned),
+    )
+    return int(cursor.lastrowid)
+
+
+def fee_type_id_by_name(conn: sqlite3.Connection, fee_name: str) -> int:
+    row = conn.execute("SELECT fee_type_id FROM fee_types WHERE fee_name = ?", (fee_name,)).fetchone()
+    if not row:
+        raise ValueError(f"Fee type '{fee_name}' is missing.")
+    return int(row[0])
 
 
 class FeeRepository:
@@ -55,45 +98,27 @@ class FeeRepository:
         amount: float,
         assigned_date: Optional[str] = None,
         notes: str = "",
+        due_date: Optional[str] = None,
     ) -> int:
-        """Assign a fee to a member and return the newly created fee_id."""
-        if amount <= 0:
-            raise ValueError("Amount must be greater than 0!")
+        """Assign a fee to a member and return the newly created fee_id.
 
+        ``due_date`` defaults to the assigned date.
+        """
+        if due_date and assigned_date and due_date < assigned_date:
+            raise ValueError("Due date cannot be before the assigned date.")
         with self.db.session() as conn:
-            member_row = conn.execute(
-                "SELECT member_id FROM members WHERE member_id = ?", (member_id,)
-            ).fetchone()
-            if not member_row:
-                raise ValueError(f"Member ID {member_id} does not exist!")
+            return insert_fee(conn, member_id, fee_type_id, amount, assigned_date, notes, due_date)
 
-            fee_type_row = conn.execute(
-                "SELECT fee_type_id FROM fee_types WHERE fee_type_id = ?", (fee_type_id,)
-            ).fetchone()
-            if not fee_type_row:
-                raise ValueError(f"Fee Type ID {fee_type_id} does not exist!")
-
-            cursor = conn.execute(
-                """
-                INSERT INTO member_fees
-                    (member_id, fee_type_id, total_amount, paid_amount, payment_status, created_date, notes)
-                VALUES (?, ?, ?, 0, 'Pending', ?, ?)
-                """,
-                (
-                    member_id,
-                    fee_type_id,
-                    float(amount),
-                    assigned_date or date.today().isoformat(),
-                    notes.strip(),
-                ),
-            )
-            return int(cursor.lastrowid)
-
-    def get_all_fees(self, status_filter: Optional[str] = None) -> list[MemberFee]:
-        """Return all member fees, optionally filtered by payment_status."""
+    def get_all_fees(
+        self, status_filter: Optional[str] = None, today: Optional[date] = None
+    ) -> list[MemberFee]:
+        """Return all member fees, optionally filtered by Paid/Partial/Pending or 'Overdue'."""
         query = _BASE_FEE_SELECT
         params: list[object] = []
-        if status_filter and status_filter.lower() != "all":
+        if status_filter and status_filter.lower() == "overdue":
+            query += f" WHERE {OVERDUE_CONDITION}"
+            params.append((today or date.today()).isoformat())
+        elif status_filter and status_filter.lower() != "all":
             query += " WHERE LOWER(COALESCE(mf.payment_status, 'Pending')) = LOWER(?)"
             params.append(status_filter)
         query += " ORDER BY mf.fee_id DESC"
