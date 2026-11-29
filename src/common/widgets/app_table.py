@@ -1,6 +1,7 @@
 """Rounded shadcn/ui Data Table wrapping ttk.Treeview and slim scrollbars."""
 
 from dataclasses import dataclass
+import re
 import tkinter as tk
 from tkinter import ttk
 from typing import Callable, Iterable, Literal, Optional, Sequence
@@ -18,6 +19,7 @@ class TableColumn:
     width: int = 110
     anchor: Literal["w", "center", "e"] = "w"
     stretch: bool = True
+    sortable: bool = True
 
 
 class AppTable(tk.Canvas):
@@ -50,8 +52,12 @@ class AppTable(tk.Canvas):
             selectmode="browse",
         )
 
-        for col in self._columns:
-            self.tree.heading(col.key, text=col.heading, anchor=col.anchor)
+        self._rows: list[Sequence[object]] = []
+        self._tag_fn: Optional[Callable[[Sequence[object], int], str]] = None
+        self._sort: Optional[tuple[int, bool]] = None  # (column index, descending)
+        for idx, col in enumerate(self._columns):
+            command = (lambda i=idx: self.sort_by(i)) if col.sortable and col.heading else ""
+            self.tree.heading(col.key, text=col.heading, anchor=col.anchor, command=command)
             self.tree.column(col.key, width=col.width, anchor=col.anchor, stretch=col.stretch)
 
         self._configure_tags()
@@ -139,24 +145,88 @@ class AppTable(tk.Canvas):
         rows: Iterable[Sequence[object]],
         tag_fn: Optional[Callable[[Sequence[object], int], str]] = None,
     ) -> None:
-        """Replace table rows, applying subtle dark striping or a semantic tag function."""
+        """Replace table rows, applying subtle dark striping or a semantic tag function.
+
+        If the user sorted by a column, the new rows keep that sort order.
+        """
+        self._rows = [tuple(r) for r in rows]
+        self._tag_fn = tag_fn
+        self._render()
+
+    def _render(self) -> None:
         self.clear()
+        rows = self._rows
+        if self._sort is not None and len(rows) > 1:
+            index, descending = self._sort
+            rows = sorted(rows, key=lambda r: sort_key(r[index] if index < len(r) else ""), reverse=descending)
         for idx, row in enumerate(rows):
-            tag = tag_fn(row, idx) if tag_fn else ("even" if idx % 2 == 0 else "odd")
+            tag = self._tag_fn(row, idx) if self._tag_fn else ("even" if idx % 2 == 0 else "odd")
             self.tree.insert("", "end", values=tuple(row), tags=(tag,))
 
+    def sort_by(self, index: int, descending: Optional[bool] = None) -> None:
+        """Sort by a column (clicking a header toggles ascending/descending)."""
+        if descending is None:
+            descending = not self._sort[1] if self._sort and self._sort[0] == index else False
+        self._sort = (index, descending)
+        for i, col in enumerate(self._columns):
+            arrow = (" ▼" if descending else " ▲") if i == index else ""
+            self.tree.heading(col.key, text=col.heading + arrow)
+        self._render()
+
     def get_selected_values(self) -> Optional[tuple]:
-        """Return the selected row's values tuple, or None if nothing is selected."""
+        """Return the selected row's values as strings, or None if nothing is selected.
+
+        Uses ``Treeview.set`` rather than ``item()["values"]``: the latter converts
+        number-like text to int, which strips leading zeros from phone numbers.
+        """
         selection = self.tree.selection()
         if not selection:
             return None
-        values = self.tree.item(selection[0]).get("values")
-        return tuple(values) if values else None
+        cells = self.tree.set(selection[0])
+        values = tuple(str(cells.get(col.key, "")) for col in self._columns)
+        return values if any(values) else None
+
+
+_STATUS_TAGS = {
+    "paid": "paid",
+    "partial": "partial",
+    "pending": "pending",
+    "overdue": "pending",
+    # membership statuses
+    "active": "paid",
+    "expiring": "partial",
+    "expired": "pending",
+    "cancelled": "pending",
+}
+
+
+_DATE_RE = re.compile(r"^(\d{2})-(\d{2})-(\d{4})")
+_NUMBER_RE = re.compile(r"^[A-Za-z.]{0,4}\s?(-?[\d,]+(?:\.\d+)?)(%|[kKM])?$")
+
+
+def sort_key(value: object) -> tuple:
+    """Sort numbers, money ('PKR 1,500.00'), percentages and DD-MM-YYYY dates naturally; blanks last."""
+    if isinstance(value, (int, float)):
+        return (1, float(value), "")
+    text = str(value).strip()
+    if text in ("", "—", "-", "N/A", "Never"):
+        return (3, 0.0, "")
+    date_match = _DATE_RE.match(text)
+    if date_match:
+        d, m, y = date_match.groups()
+        return (1, float(f"{y}{m}{d}"), text[10:])
+    number_match = _NUMBER_RE.match(text)
+    if number_match:
+        number = float(number_match.group(1).replace(",", ""))
+        suffix = number_match.group(2)
+        number *= {"k": 1e3, "K": 1e3, "M": 1e6}.get(suffix or "", 1)
+        return (1, number, "")
+    return (2, 0.0, text.casefold())
 
 
 def status_row_tag(status: str, row_index: int) -> str:
-    """Return a semantic row tag for Paid/Partial/Pending, falling back to subtle striping."""
-    normalized = (status or "").strip().lower()
-    if normalized in ("paid", "partial", "pending"):
-        return normalized
+    """Colour a row by payment or membership status (green/amber/red), else subtle striping."""
+    tag = _STATUS_TAGS.get((status or "").strip().lower())
+    if tag:
+        return tag
     return "even" if row_index % 2 == 0 else "odd"

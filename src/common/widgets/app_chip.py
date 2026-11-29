@@ -137,7 +137,16 @@ class StatusChip(AppChip):
         "paid": "success",
         "partial": "warning",
         "pending": "danger",
+        "overdue": "danger",
         "no fees": "neutral",
+        # membership statuses
+        "active": "success",
+        "expiring": "warning",
+        "expired": "danger",
+        "cancelled": "danger",
+        "frozen": "neutral",
+        "upcoming": "neutral",
+        "no plan": "neutral",
     }
 
     def __init__(self, parent, status: str = "Pending") -> None:

@@ -5,7 +5,7 @@ from tkinter import ttk
 from typing import Callable, Optional
 
 from src.common.theme import AppTheme
-from src.common.utils import format_pkr, parse_positive_amount
+from src.common.utils import currency_code, format_pkr, parse_positive_amount
 from src.common.widgets import (
     AppButton,
     AppCard,
@@ -19,9 +19,12 @@ from src.common.widgets import (
     show_info,
     status_row_tag,
 )
+from src.features.auth.auth_service import Session
 from src.features.fees.fee_repository import FeeRepository
 from src.features.members.member_repository import MemberRepository
 from .payment_repository import PaymentRepository
+from .receipt_actions import PaymentRecordedDialog
+from .receipt_service import ReceiptService
 
 
 class FeeSelectorDialog(AppModalDialog):
@@ -103,12 +106,17 @@ class PaymentManagementView(ttk.Frame):
         member_repo: MemberRepository,
         fee_repo: FeeRepository,
         payment_repo: PaymentRepository,
+        session: Session,
         on_data_changed: Optional[Callable[[], None]] = None,
+        receipts: Optional[ReceiptService] = None,
     ) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.member_repo = member_repo
         self.fee_repo = fee_repo
         self.payment_repo = payment_repo
+        self.session = session
+        self.receipts = receipts or ReceiptService(payment_repo)
+        self.last_payment = None
         self.on_data_changed = on_data_changed
         self._build_ui()
         self.populate_dropdowns()
@@ -138,14 +146,18 @@ class PaymentManagementView(ttk.Frame):
         self.fee_type_dropdown.pack(fill="x", pady=(0, s.md))
 
         self.assign_amount_field = AppTextField(
-            assign_card.content, label="Amount (PKR) *", placeholder="e.g. 3000"
+            assign_card.content, label=f"Amount ({currency_code()}) *", placeholder="e.g. 3000"
         )
         self.assign_amount_field.pack(fill="x", pady=(0, s.md))
 
-        self.assigned_date_field = AppDateField(
-            assign_card.content, label="Assigned Date (DD-MM-YYYY)"
-        )
-        self.assigned_date_field.pack(fill="x", pady=(0, s.md))
+        dates_row = ttk.Frame(assign_card.content, style="Surface.TFrame")
+        dates_row.pack(fill="x", pady=(0, s.md))
+        self.assigned_date_field = AppDateField(dates_row, label="Assigned Date")
+        self.assigned_date_field.grid(row=0, column=0, sticky="ew", padx=(0, s.md))
+        self.due_date_field = AppDateField(dates_row, label="Due Date (blank = assigned)")
+        self.due_date_field.grid(row=0, column=1, sticky="ew")
+        dates_row.columnconfigure(0, weight=1, uniform="fee_dates")
+        dates_row.columnconfigure(1, weight=1, uniform="fee_dates")
 
         self.assign_notes_field = AppTextField(
             assign_card.content, label="Notes", placeholder="Optional fee notes"
@@ -160,7 +172,7 @@ class PaymentManagementView(ttk.Frame):
         payment_card = AppCard(
             cards_grid,
             title="Record Payment",
-            subtitle="Apply a partial or full PKR payment to an existing fee",
+            subtitle="Apply a partial or full payment to an existing fee",
         )
         payment_card.grid(row=0, column=1, sticky="nsew")
 
@@ -174,16 +186,16 @@ class PaymentManagementView(ttk.Frame):
         self.payment_fee_id_field.pack(fill="x", pady=(0, s.md))
 
         self.payment_amount_field = AppTextField(
-            payment_card.content, label="Payment Amount (PKR) *", placeholder="e.g. 1500"
+            payment_card.content, label=f"Payment Amount ({currency_code()}) *", placeholder="e.g. 1500"
         )
         self.payment_amount_field.pack(fill="x", pady=(0, s.md))
 
         self.payment_method_dropdown = AppDropdown(
             payment_card.content,
             label="Payment Method",
-            options=PaymentRepository.PAYMENT_METHODS,
+            options=self.payment_repo.payment_methods(),
             initial_value="Cash",
-            readonly=False,
+            readonly=True,
         )
         self.payment_method_dropdown.pack(fill="x", pady=(0, s.md))
 
@@ -210,6 +222,7 @@ class PaymentManagementView(ttk.Frame):
 
     def populate_dropdowns(self) -> None:
         """Refresh member and fee-type dropdown options."""
+        self.payment_method_dropdown.set_options(self.payment_repo.payment_methods())
         self.populate_members_dropdown()
         fee_types = self.fee_repo.get_fee_types()
         self.fee_type_dropdown.set_options(
@@ -247,6 +260,9 @@ class PaymentManagementView(ttk.Frame):
         if not self.assigned_date_field.is_valid_or_empty():
             self.assigned_date_field.set_error("Use DD-MM-YYYY format.")
             has_error = True
+        if not self.due_date_field.is_valid_or_empty():
+            self.due_date_field.set_error("Use DD-MM-YYYY format.")
+            has_error = True
         if has_error:
             return
 
@@ -266,6 +282,7 @@ class PaymentManagementView(ttk.Frame):
                 amount=amount,
                 assigned_date=self.assigned_date_field.get_iso(),
                 notes=self.assign_notes_field.get(),
+                due_date=self.due_date_field.get_iso(),
             )
         except ValueError as exc:
             self.assign_amount_field.set_error(str(exc))
@@ -274,8 +291,12 @@ class PaymentManagementView(ttk.Frame):
             show_error("Error", f"Failed to assign fee:\n{exc}", parent=self)
             return
 
+        self.session.audit(
+            "fee.assign", "fee", fee_id, f"Member #{member_id}: {fee_type_val} {format_pkr(amount)}"
+        )
         self.assign_amount_field.clear()
         self.assigned_date_field.clear()
+        self.due_date_field.clear()
         self.assign_notes_field.clear()
         self._notify_changed()
         show_info(
@@ -311,12 +332,13 @@ class PaymentManagementView(ttk.Frame):
             return
 
         try:
-            new_status = self.payment_repo.record_payment(
+            payment, new_status = self.payment_repo.record(
                 fee_id=fee_id,
                 amount=amount,
                 payment_method=self.payment_method_dropdown.get() or "Cash",
                 notes=self.payment_notes_field.get(),
                 payment_date=self.payment_date_field.get_iso(),
+                recorded_by=self.session.user.username,
             )
         except ValueError as exc:
             self.payment_fee_id_field.set_error(str(exc))
@@ -325,13 +347,16 @@ class PaymentManagementView(ttk.Frame):
             show_error("Database Error", f"Failed to record payment:\n{exc}", parent=self)
             return
 
+        self.session.audit(
+            "payment.record",
+            "fee",
+            fee_id,
+            f"{payment.receipt_no}: {format_pkr(amount)} via {payment.payment_method} → {new_status}",
+        )
+        self.last_payment = payment
         self.payment_fee_id_field.clear()
         self.payment_amount_field.clear()
         self.payment_date_field.clear()
         self.payment_notes_field.clear()
         self._notify_changed()
-        show_info(
-            "Success",
-            f"Payment of {format_pkr(amount)} recorded!\nFee ID: {fee_id}\nNew Status: {new_status}",
-            parent=self,
-        )
+        PaymentRecordedDialog(self, payment, new_status, self.receipts)

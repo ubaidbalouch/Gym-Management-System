@@ -12,23 +12,26 @@ from src.common.widgets import (
     AppTextField,
     StatusChip,
     TableColumn,
-    ask_save_excel,
-    show_error,
-    show_info,
+    run_excel_export,
     show_warning,
     status_row_tag,
 )
 from src.features.fees.fee_repository import FeeRepository
+from src.features.auth.auth_service import Session
+from src.features.auth.permissions import Permission
 from .search_repository import SearchRepository
 
 
 class SearchView(ttk.Frame):
     """Search members by ID, name, or phone and inspect/export their fee history."""
 
-    def __init__(self, parent, search_repo: SearchRepository, fee_repo: FeeRepository) -> None:
+    def __init__(
+        self, parent, search_repo: SearchRepository, fee_repo: FeeRepository, session: Session
+    ) -> None:
         super().__init__(parent, padding=AppTheme.spacing.xl)
         self.search_repo = search_repo
         self.fee_repo = fee_repo
+        self.session = session
         self._selected_member_id: Optional[int] = None
         self._build_ui()
         self.search_members()
@@ -61,7 +64,6 @@ class SearchView(ttk.Frame):
             title="Matching Members",
             subtitle="Select or double-click a member to load their full fee history below",
         )
-        results_card.pack(fill="both", expand=True, pady=(0, s.md))
 
         self.results_table = AppTable(
             results_card.content,
@@ -81,7 +83,10 @@ class SearchView(ttk.Frame):
         self.results_table.pack(fill="both", expand=True)
 
         history_card = AppCard(self, title="Selected Member Fee History")
-        history_card.pack(fill="both", expand=True)
+        # Pin the history card to the bottom first, so on short windows the results
+        # table above shrinks rather than pushing this card off-screen.
+        history_card.pack(side="bottom", fill="both", expand=True)
+        results_card.pack(fill="both", expand=True, pady=(0, s.md))
 
         meta_bar = ttk.Frame(history_card.content, style="Surface.TFrame")
         meta_bar.pack(fill="x", pady=(0, s.sm))
@@ -94,13 +99,14 @@ class SearchView(ttk.Frame):
         self.selected_status_chip = StatusChip(meta_bar, "No Fees")
         self.selected_status_chip.pack(side="left")
 
-        AppButton(
-            meta_bar,
-            text="Export Member Report",
-            variant="primary",
-            pill=True,
-            command=self.export_member_report,
-        ).pack(side="right")
+        if self.session.can(Permission.EXPORT_REPORTS):
+            AppButton(
+                meta_bar,
+                text="Export Member Report",
+                variant="primary",
+                pill=True,
+                command=self.export_member_report,
+            ).pack(side="right")
 
         self.history_table = AppTable(
             history_card.content,
@@ -120,23 +126,18 @@ class SearchView(ttk.Frame):
     def search_members(self) -> None:
         """Query members matching the search term and display financial summaries."""
         term = self.search_field.get()
-        members = self.search_repo.search_members(term)
-        rows = []
-        for member in members:
-            details = self.search_repo.get_member_comprehensive_details(member.member_id)
-            if not details:
-                continue
-            rows.append(
-                (
-                    member.member_id,
-                    member.name,
-                    member.phone,
-                    details.overall_status,
-                    format_pkr(details.total_fees),
-                    format_pkr(details.paid_amount),
-                    format_pkr(details.pending_amount),
-                )
+        rows = [
+            (
+                member.member_id,
+                member.name,
+                member.phone,
+                summary.status,
+                format_pkr(summary.total),
+                format_pkr(summary.paid),
+                format_pkr(summary.pending),
             )
+            for member, summary in self.search_repo.search_members_with_summary(term)
+        ]
         self.results_table.set_rows(rows, tag_fn=lambda r, i: status_row_tag(str(r[3]), i))
 
     def clear_search(self) -> None:
@@ -173,17 +174,16 @@ class SearchView(ttk.Frame):
 
     def export_member_report(self) -> None:
         """Export the selected member's fee details to Excel."""
+        self.session.require(Permission.EXPORT_REPORTS)
         if self._selected_member_id is None:
             show_warning("Selection Required", "Please select a member first!", parent=self)
             return
-        filename = ask_save_excel(
-            initial_filename=f"member_{self._selected_member_id}_report.xlsx",
+        member_id = self._selected_member_id
+        run_excel_export(
+            lambda filename: self.fee_repo.export_member_fees_excel(member_id, filename),
+            initial_filename=f"member_{member_id}_report.xlsx",
             parent=self,
+            on_success=lambda filename: self.session.audit(
+                "report.export", details=f"Member #{member_id} report: {filename}"
+            ),
         )
-        if not filename:
-            return
-        ok, msg = self.fee_repo.export_member_fees_excel(self._selected_member_id, filename)
-        if ok:
-            show_info("Export Complete", msg, parent=self)
-        else:
-            show_error("Export Failed", msg, parent=self)

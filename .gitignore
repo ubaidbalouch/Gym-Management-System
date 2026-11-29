@@ -15,3 +15,10 @@ htmlcov/
 .venv/
 venv/
 env/
+
+# Local runtime data (created on first run; never commit member data)
+gym.db
+*.db.backup-v*
+logs/
+receipts/
+backups/

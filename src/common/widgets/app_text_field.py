@@ -6,7 +6,7 @@ from typing import Callable, Optional
 
 from src.common.theme import AppTheme
 from .app_button import AppButton
-from .canvas_primitives import draw_rounded_rect
+from .canvas_primitives import draw_rounded_rect, field_box_width
 
 
 class AppTextField(ttk.Frame):
@@ -24,6 +24,7 @@ class AppTextField(ttk.Frame):
         action_text: Optional[str] = None,
         on_action: Optional[Callable[[], None]] = None,
         on_submit: Optional[Callable[[], None]] = None,
+        password: bool = False,
     ) -> None:
         c = AppTheme.colors
         frame_style = "Surface.TFrame" if surface else "TFrame"
@@ -31,6 +32,7 @@ class AppTextField(ttk.Frame):
         super().__init__(parent, style=frame_style)
 
         self._readonly = readonly
+        self._password = password
         self._placeholder = placeholder
         self._showing_placeholder = False
         self._focused = False
@@ -49,6 +51,7 @@ class AppTextField(ttk.Frame):
 
         self._box = tk.Canvas(
             input_row,
+            width=field_box_width(width),
             height=34,
             bg=self._canvas_bg,
             bd=0,
@@ -96,7 +99,10 @@ class AppTextField(ttk.Frame):
                 width=3,
                 height=34,
             )
-            self.action_button.pack(side="left", padx=(AppTheme.spacing.xs, 0))
+            # Packed on the right *before* the box so a narrow field never squeezes it out.
+            self.action_button.pack(
+                side="right", padx=(AppTheme.spacing.xs, 0), before=self._box
+            )
 
         self.error_label = ttk.Label(self, textvariable=self.error_var, style="Error.TLabel")
 
@@ -105,6 +111,8 @@ class AppTextField(ttk.Frame):
 
         if placeholder and not readonly and not initial_value:
             self._apply_placeholder()
+        else:
+            self._sync_mask()
 
         if on_submit and not readonly:
             self.entry.bind("<Return>", lambda _e: on_submit(), add="+")
@@ -149,16 +157,23 @@ class AppTextField(ttk.Frame):
         )
         self._box.tag_lower("box_bg")
 
+    def _sync_mask(self) -> None:
+        """Mask password text with bullets, but show the placeholder in plain text."""
+        if self._password:
+            self.entry.configure(show="" if self._showing_placeholder else "•")
+
     def _apply_placeholder(self) -> None:
         self._showing_placeholder = True
         self.var.set(self._placeholder)
         self.entry.configure(foreground=AppTheme.colors.text_muted)
+        self._sync_mask()
 
     def _clear_placeholder(self) -> None:
         if self._showing_placeholder:
             self._showing_placeholder = False
             self.var.set("")
             self.entry.configure(foreground=AppTheme.colors.text_primary)
+            self._sync_mask()
 
     def _on_box_click(self, _event=None) -> None:
         if not self._readonly:
@@ -175,6 +190,7 @@ class AppTextField(ttk.Frame):
         if self._showing_placeholder:
             self._showing_placeholder = False
             self.entry.configure(foreground=AppTheme.colors.text_primary)
+            self._sync_mask()
         if self._has_error and self.get().strip():
             self.clear_error()
 
@@ -196,6 +212,7 @@ class AppTextField(ttk.Frame):
         if text:
             self._showing_placeholder = False
             self.entry.configure(foreground=AppTheme.colors.text_primary)
+            self._sync_mask()
             self.var.set(text)
         else:
             self.clear()

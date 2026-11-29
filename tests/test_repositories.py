@@ -35,7 +35,7 @@ class TestRepositories(unittest.TestCase):
         names = [ft.fee_name for ft in types]
         self.assertEqual(
             names,
-            ["Monthly Fee", "Admission Fee", "Personal Training", "Supplement Fee"],
+            ["Monthly Fee", "Admission Fee", "Personal Training", "Supplement Fee", "Membership Fee"],
         )
 
     def test_member_crud_and_cascading_delete(self) -> None:
@@ -108,6 +108,46 @@ class TestRepositories(unittest.TestCase):
         self.assertEqual(details.paid_amount, 1000.0)
         self.assertEqual(details.pending_amount, 1500.0)
         self.assertEqual(len(details.fees), 1)
+
+    def test_overpayment_and_paid_fee_rejected(self) -> None:
+        mid = self.members.create("Zain", "0300-0000000")
+        fee_id = self.fees.assign_fee(mid, self.fees.get_fee_types()[0].fee_type_id, 3000.0)
+        with self.assertRaises(ValueError):
+            self.payments.record_payment(fee_id, 3000.01, "Cash")
+        self.assertEqual(self.payments.record_payment(fee_id, 3000.0, "Cash"), "Paid")
+        with self.assertRaises(ValueError):
+            self.payments.record_payment(fee_id, 1.0, "Cash")
+        self.assertEqual(self.fees.get_all_fees()[0].paid_amount, 3000.0)
+
+    def test_unknown_payment_method_rejected(self) -> None:
+        mid = self.members.create("Zain", "")
+        fee_id = self.fees.assign_fee(mid, self.fees.get_fee_types()[0].fee_type_id, 1000.0)
+        with self.assertRaises(ValueError):
+            self.payments.record_payment(fee_id, 100.0, "Bitcoin")
+
+    def test_payment_transactions_listed_with_member_and_method_filter(self) -> None:
+        mid = self.members.create("Hamza", "0311-2223344")
+        fee_id = self.fees.assign_fee(mid, self.fees.get_fee_types()[0].fee_type_id, 5000.0)
+        self.payments.record_payment(fee_id, 1000.0, "Cash", payment_date="2026-11-01")
+        self.payments.record_payment(fee_id, 1500.0, "Card", payment_date="2026-11-05")
+
+        all_payments = self.payments.get_payments()
+        self.assertEqual([p.amount for p in all_payments], [1500.0, 1000.0])  # newest first
+        self.assertEqual(all_payments[0].member_name, "Hamza")
+        self.assertEqual(all_payments[0].fee_name, "Monthly Fee")
+        self.assertEqual([p.payment_method for p in self.payments.get_payments("Cash")], ["Cash"])
+
+    def test_search_with_summary_single_query(self) -> None:
+        a = self.members.create("Ahmed", "0300-1")
+        self.members.create("Ayesha", "0300-2")
+        fee_id = self.fees.assign_fee(a, self.fees.get_fee_types()[0].fee_type_id, 2000.0)
+        self.payments.record_payment(fee_id, 500.0, "Cash")
+
+        results = {m.name: s for m, s in self.search.search_members_with_summary("A")}
+        self.assertEqual(results["Ahmed"].status, "Partial")
+        self.assertEqual(results["Ahmed"].pending, 1500.0)
+        self.assertEqual(results["Ayesha"].status, "No Fees")
+        self.assertEqual(len(self.search.search_members_with_summary("Ayesha")), 1)
 
 
 if __name__ == "__main__":

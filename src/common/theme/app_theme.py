@@ -2,9 +2,12 @@
 
 import ctypes
 from dataclasses import dataclass
+import logging
 import sys
 import tkinter as tk
 from tkinter import ttk
+
+logger = logging.getLogger(__name__)
 
 
 def enable_high_dpi_awareness() -> None:
@@ -17,7 +20,7 @@ def enable_high_dpi_awareness() -> None:
         try:
             ctypes.windll.user32.SetProcessDPIAware()
         except Exception:
-            pass
+            logger.debug("High-DPI awareness unavailable", exc_info=True)
 
 
 def apply_dark_titlebar(window: tk.Misc) -> None:
@@ -36,7 +39,7 @@ def apply_dark_titlebar(window: tk.Misc) -> None:
             if res == 0:
                 break
     except Exception:
-        pass
+        logger.debug("Dark title bar unavailable", exc_info=True)
 
 
 @dataclass(frozen=True)
@@ -227,6 +230,12 @@ class AppTheme:
             font=t.h3,
         )
         style.configure(
+            "PageSection.TLabel",
+            background=c.background,
+            foreground=c.text_primary,
+            font=t.h3,
+        )
+        style.configure(
             "FieldLabel.TLabel",
             background=c.surface,
             foreground=c.text_secondary,
@@ -247,6 +256,36 @@ class AppTheme:
         style.configure(
             "Error.TLabel",
             background=c.surface,
+            foreground=c.danger_text,
+            font=t.caption,
+        )
+        style.configure(
+            "Success.TLabel",
+            background=c.surface,
+            foreground=c.success_text,
+            font=t.body_bold,
+        )
+        style.configure(
+            "Warning.TLabel",
+            background=c.surface,
+            foreground=c.warning_text,
+            font=t.body,
+        )
+        style.configure(
+            "Danger.TLabel",
+            background=c.surface,
+            foreground=c.danger_text,
+            font=t.body_bold,
+        )
+        style.configure(
+            "PanelTitle.TLabel",
+            background=c.surface,
+            foreground=c.text_primary,
+            font=t.h1,
+        )
+        style.configure(
+            "PageError.TLabel",
+            background=c.background,
             foreground=c.danger_text,
             font=t.caption,
         )
